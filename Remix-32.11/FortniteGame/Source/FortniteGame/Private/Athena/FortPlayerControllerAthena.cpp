@@ -8,6 +8,7 @@
 #include "FortniteGame/Source/FortniteGame/Public/Items/FortInventory.h"
 #include "FortniteGame/Source/FortniteGame/Public/Items/FortPickup.h"
 #include "FortniteGame/Source/FortniteGame/Public/Quests/FortQuestManager.h"
+#include "FortniteGame/Source/FortniteAI/Public/AI/FortAthenaAIBotController.h"
 
 
 INIT_POSTLOAD(AFortPlayerControllerAthena);
@@ -1065,6 +1066,47 @@ static void ServerCheat(AFortPlayerController* _this, FString Msg)
         Pawn->LaunchCharacterJump(FVector(0.0, 0.0, -10000000.0), false, false, true, true);
 
         _this->ClientMessage(FString(L"Teleported to waypoint!"), FName(), 1.f);
+        }
+    else if (command == "tpbot")
+    {
+        auto GameMode = (AFortGameModeAthena*)UWorld::GetWorld()->AuthorityGameMode;
+
+        if (!_this->Pawn || !GameMode)
+        {
+            _this->ClientMessage(FString(L"You don't have a pawn. Please jump out of the bus"), FName(), 1.f);
+            return;
+        }
+
+        FVector MyLoc = _this->Pawn->K2_GetActorLocation();
+        AFortAthenaAIBotController* NearestBot = nullptr;
+        double BestDist = 1e300;
+
+        for (auto& Bot : GameMode->AliveBots)
+        {
+            if (!Bot || !Bot->PlayerBotPawn)
+                continue;
+
+            FVector Loc = ((AFortPlayerPawnAthena*)Bot->PlayerBotPawn)->K2_GetActorLocation();
+            double Dx = Loc.X - MyLoc.X, Dy = Loc.Y - MyLoc.Y, Dz = Loc.Z - MyLoc.Z;
+            double Dist = Dx * Dx + Dy * Dy + Dz * Dz;
+
+            if (Dist < BestDist)
+            {
+                BestDist = Dist;
+                NearestBot = Bot;
+            }
+        }
+
+        if (NearestBot)
+        {
+            FVector Fwd = _this->Pawn->GetActorForwardVector();
+            FVector Dest(MyLoc.X + Fwd.X * 350.0, MyLoc.Y + Fwd.Y * 350.0, MyLoc.Z);
+
+            NearestBot->StopMovement();
+            ((AFortPlayerPawnAthena*)NearestBot->PlayerBotPawn)->K2_TeleportTo(Dest, _this->Pawn->K2_GetActorRotation());
+        }
+
+        _this->ClientMessage(FString(NearestBot ? L"Nearest bot teleported." : L"No living bot found."), FName(L"System"), 5.f);
         }
     else if (command == "startaircraft")
     {

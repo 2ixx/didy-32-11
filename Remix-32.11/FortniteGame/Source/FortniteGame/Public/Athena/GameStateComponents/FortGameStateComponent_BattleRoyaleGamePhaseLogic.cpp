@@ -52,7 +52,7 @@ void StartAircraftPhase(UFortGameStateComponent_BattleRoyaleGamePhaseLogic* Game
     auto GameMode = (AFortGameModeAthena*)UWorld::GetWorld()->AuthorityGameMode;
     auto Playlist = (UFortPlaylistAthena*)((AFortGameStateAthena*)GameMode->GameState)->CurrentPlaylistInfo.BasePlaylist;
 
-    SetConsoleTitleA("Remix 32.11 | Match started");
+    SetConsoleTitleA("didy 32.11 | Match started");
 
     if (Playlist && Playlist->bAllowJoinInProgress)
         *(bool*)(__int64(GameMode) + 0x1018) = false;

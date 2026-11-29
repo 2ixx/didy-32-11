@@ -283,7 +283,6 @@ static UFortPlaylistAthena* FindPlaylist()
 static void (*ReadyToStartMatchOG)(UObject*, FFrame&, bool*);
 static void ReadyToStartMatch(UObject* Context, FFrame& Stack, bool* Ret)
 {
-    printf("[Config] using playlist object %p\n", Playlist);
     static auto GetWorldContextFromWorld = (void* (*)(UEngine*, UWorld*))(ImageBase + 0x1973A84);
     static auto CreateNetDriver_Local = (UNetDriver* (*)(UEngine*, void*, FName, FName))(ImageBase + 0x2EF3758);
     static auto SetWorld = (void (*)(UNetDriver*, UWorld*))(ImageBase + 0x29664C8);
@@ -679,7 +678,7 @@ static void ReadyToStartMatch(UObject* Context, FFrame& Stack, bool* Ret)
             BuildingClassMap[Pair.Value()] = (UClass*)Pair.Key();
 
         bReady = true;
-        SetConsoleTitleA("Remix 32.11 | Joinable");
+        SetConsoleTitleA("didy 32.11 | Joinable");
         GameMode->bWorldIsReady = true;
     }
 
