@@ -19,15 +19,15 @@ static void (*AssignBotTeamOG)(UAthenaAIServicePlayerBots*, AFortAthenaAIBotCont
 static const std::unordered_map<std::string, std::vector<const wchar_t*>> PhoebeNames = {
 { "PhoebeNames_NA", {
     L"NiggaBird12", L"Car jump", L"Red Kiwiz", L"BreedFortnite", L"x3mdnt", L"55cali", L"Micheal Jackson", L"Juice world", L"Micheal", L"sprint jump shot",
-    L"Didy FOyd", L"mac and cheese", L"candle", L"Yanito932", L"kye raute", L"jane remover butt", L"hi", L"mario judah", L"nyan cat", L"frutiger aero yams",
+    L"Didy FOyd", L"mac and cheese", L"candle", L"Yanito932", L"Kye Raute", L"jane remover butt", L"hi", L"mario judah", L"nyan cat", L"frutiger aero yams",
     L"ADudeNamedPhil", L"uhhhh idk", L"insta swags", L"didy3211", L"micheal jackson", L"hiaru", L"didyfoid534", L"mini heater", L"discord67", L"UncNigga53",
     L"ohio", L"phill", L"airplanelegs", L"x.com/wtf2ixx", L"chill pedo", L"vekays fat ass", L"Charlie kirk", L"Mike", L"CatKid", L"HyperX",
-    L"Lucia", L"5301 scottsville rd", L"DickWacker12", L"sayodevice", L"Sunix", L"LooseBooty7", L"Arctic Lardass", L"L7 Lardass", L"Hardcore IE", L"Aerial Kingdom",
+    L"Lucia", L"5301 scottsville rd", L"DickWacker12", L"sayodevice", L"Jordan Jacob Johanson", L"LooseBooty7", L"Arctic Lardass", L"L7 Lardass", L"Hardcore IE", L"Aerial Kingdom",
     L"700s 2ixx", L"Jiggle", L"PicklePincher92", L"91025", L"Adolf Hitler", L"Fllyz", L"Oxycodone", L"BootyholeBlinker", L"Trinity v3 RGH", L"Mattpat",
     L"PeniclFUcker80", L"Yuno Miles", L"Osamason", L"Nettspend", L"Usb Stick", L"Meth laced cart", L"Cyan Centapede", L"Spongebob", L"Patrick", L"Osamason",
     L"IsrealiteLabrom", L"Che", L"SmittenKitten66", L"HunkyDory", L"Slayr", L"Wifiskeleton", L"Overtonight", L"uh idk", L"KroniKLOL", L"Pink pantheress",
-    L"bedabedobee", L"Geroge Junior", L"Downloaded Car", L"the juice wrld shadow people", L"apple", L"BaXxShotty", L"BreedFN.", L"Pinging64", L"Warpzy", L"Racerise",
-    L"iw8 mod", L"AntiMacro", L".ahk", L"DildoFather4", L"GAGETHERAGE6", L"v6zzle", L"fivetyfivecali", L"Huncho", L"capcut premium", L"didy road"
+    L"bedabedobee", L"Da1tonn Duffus", L"Downloaded Car", L"the juice wrld shadow people", L"apple", L"BaXxShotty", L"BreedFN.", L"Pinging64", L"Warpzy", L"Racerise",
+    L"landon huff", L"AntiMacro", L"phonk", L"DildoFather4", L"GAGETHERAGE6", L"Duffinator", L"fivetyfivecali", L"Huncho", L"capcut premium", L"didy road"
 } },
     { "PhoebeNames_EU", {
         L"0PingSting", L"12Siblings12", L"2xPump4Life", L"_BigBainPlayz_", L"-=Fr0stDevil=-", L"1eyedInvent0r", L"360walkaway", L"42Wow47", L"2sweaty23", L"0mn1v0r378",

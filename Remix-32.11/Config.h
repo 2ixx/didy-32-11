@@ -2,7 +2,7 @@
 
 inline bool bReload = false;
 inline std::wstring ReloadPlaylist = L"/BlastBerry/Playlists/Playlist_PunchBerryDuo.Playlist_PunchBerryDuo";
-inline std::wstring Playlist = bReload ? ReloadPlaylist : L"/BRPlaylists/Athena/Playlists/Playlist_DefaultSquad.Playlist_DefaultSquad";
+inline std::wstring Playlist = bReload ? ReloadPlaylist : L"/BRPlaylists/Athena/Playlists/Playlist_DefaultDuo.Playlist_DefaultDuo";
 inline bool bInit = false;
 inline bool bReady = false;
 inline bool bEnableZones = true;

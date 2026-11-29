@@ -716,6 +716,7 @@ void PlaceLateGamePawn(AController* Controller, AFortPawn* Pawn)
     Pawn->SetShield(100.f);
     Pawn->K2_SetActorLocation(Aircraft->K2_GetActorLocation() + FVector(UKismetMathLibrary::DegCos(Angle) * Distance, UKismetMathLibrary::DegSin(Angle) * Distance, 0.), false, nullptr, true);
 }
+static std::unordered_map<std::string, std::vector<FVector>> Waypoints;
 void StartAircraftPhase(UFortGameStateComponent_BattleRoyaleGamePhaseLogic* GamePhaseLogic);
 static void ServerCheat(AFortPlayerController* _this, FString Msg)
 {
@@ -981,6 +982,90 @@ static void ServerCheat(AFortPlayerController* _this, FString Msg)
 
         _this->ClientMessage(FString(CheatManager ? L"Bot debug minimap toggled." : L"Could not create cheat manager."), FName(L"System"), 5.f);
     }
+    else if (command == "s" || command == "savewaypoint")
+    {
+        if (args.size() < 2)
+        {
+            _this->ClientMessage(FString(L"Usage: cheat savewaypoint <name> [override]"), FName(), 1.f);
+            return;
+        }
+
+        if (!_this->Pawn)
+        {
+            _this->ClientMessage(FString(L"Couldn't find a pawn!"), FName(), 1.f);
+            return;
+        }
+
+        FVector PawnLocation = _this->Pawn->K2_GetActorLocation();
+
+        if (PawnLocation.X == 0.0 && PawnLocation.Y == 0.0 && PawnLocation.Z == 0.0)
+        {
+            _this->ClientMessage(FString(L"Failed to save a waypoint."), FName(), 1.f);
+            return;
+        }
+
+        auto It = Waypoints.find(args[1]);
+
+        if (It != Waypoints.end())
+        {
+            if (args.size() >= 3 && (args[2] == "override" || args[2] == "o"))
+            {
+                It->second.clear();
+                It->second.push_back(PawnLocation);
+                _this->ClientMessage(FString(L"Waypoint overridden successfully!"), FName(), 1.f);
+            }
+            else
+            {
+                _this->ClientMessage(FString(L"A waypoint with this name already exists! Add 'override' to replace it."), FName(), 1.f);
+            }
+        }
+        else
+        {
+            Waypoints[args[1]] = { PawnLocation };
+            _this->ClientMessage(FString(L"Waypoint saved! Use cheat waypoint <name> to teleport there."), FName(), 1.f);
+        }
+        }
+    else if (command == "w" || command == "waypoint")
+    {
+        if (args.size() < 2)
+        {
+            _this->ClientMessage(FString(L"Usage: cheat waypoint <name>"), FName(), 1.f);
+            return;
+        }
+
+        auto It = Waypoints.find(args[1]);
+
+        if (It == Waypoints.end() || It->second.empty())
+        {
+            _this->ClientMessage(FString(L"A saved waypoint with this name was not found!"), FName(), 1.f);
+            return;
+        }
+
+        if (!_this->Pawn)
+        {
+            _this->ClientMessage(FString(L"Couldn't find a pawn to teleport!"), FName(), 1.f);
+            return;
+        }
+
+        FVector Destination = It->second.back();
+
+        if (args.size() >= 3 && (args[2] == "previous" || args[2] == "p"))
+        {
+            if (It->second.size() < 2)
+            {
+                _this->ClientMessage(FString(L"No previous waypoint available for this name!"), FName(), 1.f);
+                return;
+            }
+
+            Destination = It->second[It->second.size() - 2];
+        }
+
+        auto Pawn = (AFortPawn*)_this->Pawn;
+        Pawn->K2_TeleportTo(Destination, Pawn->K2_GetActorRotation());
+        Pawn->LaunchCharacterJump(FVector(0.0, 0.0, -10000000.0), false, false, true, true);
+
+        _this->ClientMessage(FString(L"Teleported to waypoint!"), FName(), 1.f);
+        }
     else if (command == "startaircraft")
     {
         auto GamePhaseLogic = UFortGameStateComponent_BattleRoyaleGamePhaseLogic::Get(_this);

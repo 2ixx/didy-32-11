@@ -86,7 +86,8 @@ namespace
         FnOverlap = 4,
         FnCharTick = 8,
         FnScan = 16,
-        FnReady = 32
+        FnReady = 32,
+        FnDestroyed = 64
     };
 
     struct FFnInfo
@@ -112,6 +113,16 @@ namespace
     std::unordered_map<const UFunction*, FFnInfo> FnCache;
     std::unordered_map<const UClass*, FClassInfo> ClassCache;
     std::unordered_set<const UObject*> ScannedActors;
+
+    // Switches for the pumpkin rocket tweaks. The explosion block changes how the rocket's life ends, so it is off by default.
+    constexpr bool bSilenceRocketEffects = true;
+    constexpr bool bBlockRocketExplosion = false;
+
+    // Spawned pumpkin rockets whose explosion is suppressed, and which original projectile owns which rocket.
+    std::mutex RocketMutex;
+    std::atomic<size_t> RocketCount{ 0 };
+    std::unordered_set<const UObject*> SilencedRockets;
+    std::unordered_map<const UObject*, UObject*> RocketForProjectile;
     std::vector<AActor*> FireActorsToDestroy;
     ULONGLONG LastDump = 0;
     int32 DistinctLogged = 0;
@@ -376,6 +387,9 @@ namespace
 
         if (Name == "ReadyToRun" || Name == "OnPostInit" || Name == "InitializeProjectile" || Name == "ReceiveBeginPlay")
             Info.Flags |= FnReady;
+
+        if (Name == "ReceiveDestroyed")
+            Info.Flags |= FnDestroyed;
 
         if (DistinctLogged++ < 6000)
             PumpkinProjectile::Log("ProcessEvent", "new %s.%s on %s flags=%u", Function->Outer ? Function->Outer->Name.ToString().c_str() : "null", Name.c_str(), Object->Name.ToString().c_str(), Info.Flags);
@@ -919,6 +933,105 @@ namespace
         return nullptr;
     }
 
+    void RegisterRocket(UObject* Projectile, UObject* Rocket)
+    {
+        std::lock_guard<std::mutex> Lock(RocketMutex);
+        SilencedRockets.insert(Rocket);
+        RocketForProjectile[Projectile] = Rocket;
+        RocketCount = SilencedRockets.size();
+    }
+
+    // Called before the original ProcessEvent: true means the call must be skipped.
+    bool IsBlockedRocketEvent(UObject* Object, UFunction* Function)
+    {
+        if (!Object || !Function || RocketCount.load() == 0)
+            return false;
+
+        {
+            std::lock_guard<std::mutex> Lock(RocketMutex);
+
+            if (!SilencedRockets.count(Object))
+                return false;
+        }
+
+        return Function->Name.ToString() == "OnExploded";
+    }
+
+    // Object is either an original projectile (its rocket is destroyed with it) or the rocket itself.
+    void ForgetRocket(UObject* Object)
+    {
+        UObject* ToDestroy = nullptr;
+
+        {
+            std::lock_guard<std::mutex> Lock(RocketMutex);
+            auto Found = RocketForProjectile.find(Object);
+
+            if (Found != RocketForProjectile.end())
+            {
+                ToDestroy = Found->second;
+                SilencedRockets.erase(ToDestroy);
+                RocketForProjectile.erase(Found);
+            }
+            else if (SilencedRockets.erase(Object))
+            {
+                for (auto It = RocketForProjectile.begin(); It != RocketForProjectile.end(); ++It)
+                {
+                    if (It->second == Object)
+                    {
+                        RocketForProjectile.erase(It);
+                        break;
+                    }
+                }
+            }
+
+            RocketCount = SilencedRockets.size();
+        }
+
+        if (ToDestroy)
+        {
+            FCall Destroy(ToDestroy, "K2_DestroyActor");
+            Destroy.Call();
+        }
+    }
+
+    // Sets the volume of every audio component on the actor to 0 (flight sound). Nothing else is touched.
+    void SilenceEffects(UObject* Actor)
+    {
+        auto AudioClass = FindClass("AudioComponent");
+
+        if (!AudioClass)
+            return;
+
+        FCall Call(Actor, "K2_GetComponentsByClass");
+
+        if (!Call.Ok())
+            return;
+
+        Call.Set("ComponentClass", (const UClass*)AudioClass);
+        Call.Call();
+
+        auto Offset = GetStructOffset((const UStruct*)Call.Fn, "ReturnValue");
+
+        if (Offset == (uint32)-1)
+            return;
+
+        auto& Components = *(TArray<UObject*>*)(Call.Buf + Offset);
+
+        for (int32 i = 0; i < Components.Num(); i++)
+        {
+            auto Component = Components[i];
+
+            if (!Component)
+                continue;
+
+            FCall Volume(Component, "SetVolumeMultiplier");
+            Volume.Set<float>("NewVolumeMultiplier", 0.f);
+            Volume.Call();
+        }
+
+        Components.Free();
+    }
+
     // Diagnostic: logs the full path of every loaded object whose name contains Part.
     void LogObjectsNamed(const char* Part)
     {
@@ -1163,6 +1276,12 @@ namespace
                 Attach.Call();
             }
 
+            if (bBlockRocketExplosion)
+                RegisterRocket(Object, Spawned);
+
+            if (bSilenceRocketEffects)
+                SilenceEffects(Spawned);
+
             // The pumpkin rocket is only the hitbox: hide it, and leave the original projectile visible.
             FCall HideActor(Spawned, "SetActorHiddenInGame");
             HideActor.Set("bNewHidden", true);
@@ -1195,6 +1314,9 @@ namespace
         if (!FireActorsToDestroy.empty())
             FlushFireMeshes();
 
+        if (Fn.Flags & FnDestroyed)
+            ForgetRocket(Object);
+
         if ((Fn.Flags & FnScan) && Info.bActor)
             ScanUmbrella(Object);
 
@@ -1220,6 +1342,10 @@ namespace
 
     void ProcessEventHook(UObject* Object, UFunction* Function, void* Params)
     {
+        // A suppressed rocket's explosion event never runs, so no explosion effects or sounds play.
+        if (IsBlockedRocketEvent(Object, Function))
+            return;
+
         ProcessEventOG(Object, Function, Params);
 
         if (bInHandler || !Object || !Function || !Object->Class)
