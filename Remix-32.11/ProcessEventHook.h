@@ -11,4 +11,9 @@ namespace PumpkinProjectile
 
     void Log(const char* Module, const char* Fmt, ...);
     void Install();
+    void SyncHitboxVelocities(); // keeps grapple hitboxes moving with their projectile
+    void ClearObjectCaches();
+
+    // Runs before every ProcessEvent call; return true to swallow the call (used to hold back win-screen RPCs).
+    inline bool (*PreProcessEventFilter)(void* Object, void* Function, void* Params) = nullptr;    // forget cached object/class pointers (called before garbage collection)
 }

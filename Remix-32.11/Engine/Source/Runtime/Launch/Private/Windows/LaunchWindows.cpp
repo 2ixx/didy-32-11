@@ -12,6 +12,17 @@ void Main()
     freopen_s(&Stream, "CONIN$", "r", stdin);
     printf("[DEBUG] Main() started\n");
     fflush(stdout);
+
+    // Ask which mode to run. Nothing is set up (no hooks, no map) until this is answered.
+    SetConsoleTitleA("Didy 32.11 | Waiting for mode selection");
+    printf("[Config] waiting for Reload / Battle Royale selection...\n");
+
+    int Choice = MessageBoxW(nullptr, L"Start the server on Reload?\n\nYes = Reload\nNo = Battle Royale", L"Didy 32.11",
+        MB_YESNO | MB_ICONQUESTION | MB_TOPMOST | MB_SETFOREGROUND | MB_SYSTEMMODAL);
+
+    bReload = Choice == IDYES;
+    Playlist = bReload ? ReloadPlaylist : DefaultPlaylist;
+    printf("[Config] mode: %s\n", bReload ? "Reload" : "Battle Royale");
     static auto GetGameCommandLine = (wchar_t* (*)())(ImageBase + 0x1AE85B0);
     static auto Strncat = (wchar_t* (*)(wchar_t*, const wchar_t*, int32))(ImageBase + 0x29866B8);
 

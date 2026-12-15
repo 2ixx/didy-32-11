@@ -1,0 +1,15 @@
+{
+    "version": 1,
+    "revision": 0,
+    "rules": [
+        {
+            "primary-output": "x64\\Release\\ProcessEventHook.obj",
+            "outputs": [
+                "x64\\Release\\ProcessEventHook.cpp.obj.dt.module.json",
+                "x64\\Release\\ProcessEventHook.cpp.obj.dt.d.json",
+                "x64\\Release\\Remix-32.11.pch"
+            ],
+            "requires": []
+        }
+    ]
+}

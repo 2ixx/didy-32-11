@@ -74,7 +74,7 @@ static bool Hook(uintptr_t Address, TFn* Detour, TFn*& Original)
     return true;
 }
 // ----------------------------------------------------------------------------------
-
+bool bProjectileReplacement = true;
 namespace
 {
     void (*ProcessEventOG)(UObject*, UFunction*, void*) = nullptr;
@@ -87,7 +87,8 @@ namespace
         FnCharTick = 8,
         FnScan = 16,
         FnReady = 32,
-        FnDestroyed = 64
+        FnDestroyed = 64,
+        FnCue = 128
     };
 
     struct FFnInfo
@@ -114,15 +115,45 @@ namespace
     std::unordered_map<const UClass*, FClassInfo> ClassCache;
     std::unordered_set<const UObject*> ScannedActors;
 
-    // Switches for the pumpkin rocket tweaks. The explosion block changes how the rocket's life ends, so it is off by default.
+    // Switches for the rocket tweaks. The explosion block skips the rocket's OnExploded event, so no damage, effects or sound play.
     constexpr bool bSilenceRocketEffects = true;
-    constexpr bool bBlockRocketExplosion = false;
+    constexpr bool bBlockRocketExplosion = true;
 
-    // Spawned pumpkin rockets whose explosion is suppressed, and which original projectile owns which rocket.
+    // Hitbox size (uniform scale) and local offset (X forward, Y right, Z up) from the original projectile.
+    constexpr double PumpkinHitboxScale = 2.5;  // grappler's rocket
+    constexpr double RocketHitboxScale = 2.2;   // everything else
+    // How far behind the projectile (opposite its direction of travel, whatever way it is facing) the hitbox sits.
+    constexpr double PumpkinHitboxBehind = 0.0;  // keep 0 so the grappler's own hook can't latch onto its projectile
+    constexpr double RocketHitboxBehind = 80.0;
+
+    // Whether the hitbox rocket is visible. Both are silent and have their explosion blocked either way.
+    constexpr bool PumpkinHitboxVisible = false;
+    constexpr bool RocketHitboxVisible = false;
+
+    // Spawned hitbox rockets whose explosion is suppressed, and which original projectile owns which rocket.
     std::mutex RocketMutex;
     std::atomic<size_t> RocketCount{ 0 };
     std::unordered_set<const UObject*> SilencedRockets;
     std::unordered_map<const UObject*, UObject*> RocketForProjectile;
+
+    // The hitbox rocket's own movement is switched off (it just rides along attached), so its velocity would stay
+    // frozen at launch. Each tick the original projectile's live velocity is copied onto it, so a grappler hooking
+    // the hitbox gets the same momentum as hooking the original projectile.
+    struct FHitboxSync
+    {
+        UObject* Projectile = nullptr;
+        int32 ProjectileIndex = -1;
+        UObject* Rocket = nullptr;
+        int32 RocketIndex = -1;
+        UObject* OriginalMovement = nullptr;
+        UObject* RocketMovement = nullptr;
+        UObject* RocketRoot = nullptr;
+        uint32 OriginalVelocityOffset = (uint32)-1;
+        uint32 RocketVelocityOffset = (uint32)-1;
+        uint32 RootVelocityOffset = (uint32)-1;
+    };
+    std::unordered_map<const UObject*, FHitboxSync> HitboxSyncs;
+    const void* HitboxSyncWorld = nullptr;
     std::vector<AActor*> FireActorsToDestroy;
     ULONGLONG LastDump = 0;
     int32 DistinctLogged = 0;
@@ -345,7 +376,7 @@ namespace
         Info.bTowerGrenade = Contains(Info.Name, "B_Prj_Athena_SuperTowerGrenade_A");
         Info.bHookBoss = Contains(Info.Name, "B_Prj_Hook_Boss_C");
 
-        static const char* SkipReplace[] = { "B_Prj_Ranged_PumpkinRocket_Athena", "B_Prj_Ranged_Rocket_Athena", "Prj_Athena_HappyGhost_C", "B_Prj_Bullet_Sniper_C", "B_Prj_Bullet_Sniper_Heavy_C",
+        static const char* SkipReplace[] = { "B_Prj_Ranged_PumpkinRocket_Athena", "B_Prj_Ranged_Rocket_Athena", "Prj_Athena_HappyGhost_C", "Sniper", "sniper",
                                              "Heavy", "B_Prj_Athena_IceGrenade_C", "Snow", "B_Prj_Athena_ShockGrenade_C", "Car", "Boat", "UFO", "ufo", "Saucer", "Nevada", "boat",
                                              "B_Prj_Athena_KnockGrenade_C", "AGID_SneakySnowmanV2", "B_Prj_ValetMod_OffRoadTire_C", "B_Prj_Athena_SuperTowerGrenade_A" };
 
@@ -390,6 +421,9 @@ namespace
 
         if (Name == "ReceiveDestroyed")
             Info.Flags |= FnDestroyed;
+
+        if (Contains(Name, "NetMulticast_InvokeGameplayCue"))
+            Info.Flags |= FnCue;
 
         if (DistinctLogged++ < 6000)
             PumpkinProjectile::Log("ProcessEvent", "new %s.%s on %s flags=%u", Function->Outer ? Function->Outer->Name.ToString().c_str() : "null", Name.c_str(), Object->Name.ToString().c_str(), Info.Flags);
@@ -784,6 +818,72 @@ namespace
         SetProp<float>(MovementComponent, "BounceVelocityStopSimulatingThreshold", 5.f);
     }
 
+    // Grappler hook latched onto a projectile's hidden hitbox rocket: launch the grappler with that projectile's
+    // current velocity, like hooking the projectile itself would. Once per hook shot.
+    std::unordered_set<const UObject*> LatchedHooks;
+
+    void HandleHookLatch(UObject* Hook, UObject* Other)
+    {
+        if (!Hook || !Other)
+            return;
+
+        UObject* Projectile = nullptr;
+
+        {
+            std::lock_guard<std::mutex> Lock(RocketMutex);
+
+            if (!SilencedRockets.count(Other))
+                return;
+
+            for (auto& [Proj, Rocket] : RocketForProjectile)
+            {
+                if (Rocket == Other)
+                {
+                    Projectile = (UObject*)Proj;
+                    break;
+                }
+            }
+        }
+
+        // the hook's own hitbox, or a hitbox whose projectile is already gone
+        if (!Projectile || Projectile == Hook)
+            return;
+
+        if (LatchedHooks.size() > 512)
+            LatchedHooks.clear();
+
+        if (!LatchedHooks.insert(Hook).second)
+            return;
+
+        auto Grappler = GetProp<UObject*>(Hook, "Instigator");
+
+        if (!Grappler || !Grappler->IsA(ClassCharacter()))
+            return;
+
+        FVector Velocity;
+        FCall VelocityCall(Projectile, "GetVelocity");
+
+        if (VelocityCall.Ok())
+        {
+            VelocityCall.Call();
+            Velocity = VelocityCall.GetVector("ReturnValue");
+        }
+
+        if (auto Movement = GetComponentByClass(Projectile, FindClass("ProjectileMovementComponent")))
+        {
+            auto MovementVelocity = GetProp<FVector>(Movement, "Velocity");
+
+            if (MovementVelocity.Magnitude() > Velocity.Magnitude())
+                Velocity = MovementVelocity;
+        }
+
+        if (Velocity.Magnitude() < 10.0)
+            return;
+
+        LaunchCharacter(Grappler, Velocity.X, Velocity.Y, Velocity.Z);
+        PumpkinProjectile::Log("ProcessEvent", "grapple latched onto %s, launched grappler with %.0f %.0f %.0f", Projectile->Name.ToString().c_str(), (double)Velocity.X, (double)Velocity.Y, (double)Velocity.Z);
+    }
+
     void HandleHit(UObject* Object, UFunction* Function, void* Params, const FClassInfo& Info)
     {
         FVector HitLocation = ReadVectorParam(Function, Params, "HitLocation");
@@ -796,6 +896,9 @@ namespace
         if (!Other)
             return;
 
+        if (Info.bHookBoss)
+            HandleHookLatch(Object, Other);
+
         auto OtherName = Other->Name.ToString();
 
         if (Info.bOffRoadTire && OtherComp)
@@ -805,12 +908,15 @@ namespace
             HandleUmbrellaBounce(Object, Function, Params);
     }
 
-    void HandleOverlap(UObject* Object, UFunction* Function, void* Params)
+    void HandleOverlap(UObject* Object, UFunction* Function, void* Params, const FClassInfo& Info)
     {
         auto OtherActor = ReadParam<UObject*>(Function, Params, "OtherActor");
 
         if (!OtherActor)
             return;
+
+        if (Info.bHookBoss)
+            HandleHookLatch(Object, OtherActor);
 
         auto OtherName = OtherActor->Name.ToString();
 
@@ -966,6 +1072,8 @@ namespace
             std::lock_guard<std::mutex> Lock(RocketMutex);
             auto Found = RocketForProjectile.find(Object);
 
+            HitboxSyncs.erase(Object);
+
             if (Found != RocketForProjectile.end())
             {
                 ToDestroy = Found->second;
@@ -978,6 +1086,7 @@ namespace
                 {
                     if (It->second == Object)
                     {
+                        HitboxSyncs.erase(It->first);
                         RocketForProjectile.erase(It);
                         break;
                     }
@@ -1082,7 +1191,8 @@ namespace
                     PumpkinProjectile::Log("ProcessEvent", "projectile %s (%s) not replaced: %s", Object->Name.ToString().c_str(), Info.Name.c_str(), Why);
             };
 
-        auto TargetClass = Info.bHookBoss ? RocketClass : PumpkinClass;
+        // Grapplers get the pumpkin rocket (so they can't hook themselves); everything else gets the normal rocket (so it can be grappled).
+        auto TargetClass = Info.bHookBoss ? PumpkinClass : RocketClass;
 
         if (!TargetClass)
         {
@@ -1094,12 +1204,12 @@ namespace
             {
                 Scans++;
                 LastScan = Now;
-                LogObjectsNamed(Info.bHookBoss ? "Rocket_Athena" : "PumpkinRocket");
+                LogObjectsNamed(Info.bHookBoss ? "PumpkinRocket" : "Rocket_Athena");
             }
         }
 
         if (!TargetClass)
-            return Skip(Info.bHookBoss ? "FindClass(B_Prj_Ranged_Rocket_Athena_C) returned null" : "FindClass(B_Prj_Ranged_PumpkinRocket_Athena_C) returned null");
+            return Skip(Info.bHookBoss ? "FindClass(B_Prj_Ranged_PumpkinRocket_Athena_C) returned null" : "FindClass(B_Prj_Ranged_Rocket_Athena_C) returned null");
 
         auto Root = GetProp<UObject*>(Object, "RootComponent");
 
@@ -1152,9 +1262,41 @@ namespace
         if (Speed < 10.f)
             Speed = 3000.f;
 
-        // Rotation and the 2.5x scale go in through the spawn transform.
+        const bool bIsPumpkin = TargetClass == PumpkinClass;
+        const double HitboxScale = bIsPumpkin ? PumpkinHitboxScale : RocketHitboxScale;
+        const double BehindDistance = bIsPumpkin ? PumpkinHitboxBehind : RocketHitboxBehind;
+        const bool bShowHitbox = bIsPumpkin ? PumpkinHitboxVisible : RocketHitboxVisible;
+
+        // Fallback (no usable velocity yet): behind along the projectile's own forward axis.
+        FVector HitboxOffset(-BehindDistance, 0.0, 0.0);
+        const double VelocityLength = Velocity.Magnitude();
+
+        if (BehindDistance > 0.0 && VelocityLength > 10.0)
+        {
+            // World-space direction opposite to travel, converted into the projectile's local space
+            // (the hitbox is attached, so its relative location is local to the projectile).
+            const double Rad = 0.017453292519943295;
+            double SP = std::sin(Rotation.Pitch * Rad), CP = std::cos(Rotation.Pitch * Rad);
+            double SY = std::sin(Rotation.Yaw * Rad), CY = std::cos(Rotation.Yaw * Rad);
+            double SR = std::sin(Rotation.Roll * Rad), CR = std::cos(Rotation.Roll * Rad);
+
+            double Wx = -Velocity.X / VelocityLength;
+            double Wy = -Velocity.Y / VelocityLength;
+            double Wz = -Velocity.Z / VelocityLength;
+
+            // Projectile axes in world space (forward, right, up).
+            double Fx = CP * CY, Fy = CP * SY, Fz = SP;
+            double Rx = SR * SP * CY - CR * SY, Ry = SR * SP * SY + CR * CY, Rz = -SR * CP;
+            double Ux = -(CR * SP * CY + SR * SY), Uy = CY * SR - CR * SP * SY, Uz = CR * CP;
+
+            HitboxOffset = FVector(BehindDistance * (Wx * Fx + Wy * Fy + Wz * Fz),
+                BehindDistance * (Wx * Rx + Wy * Ry + Wz * Rz),
+                BehindDistance * (Wx * Ux + Wy * Uy + Wz * Uz));
+        }
+
+        // Rotation and the hitbox scale go in through the spawn transform.
         uint8 Transform[128] = {};
-        size_t TransformSize = BuildTransform(Transform, Location, Rotation, 2.5);
+        size_t TransformSize = BuildTransform(Transform, Location, Rotation, HitboxScale);
 
         FCall Begin(Statics, "BeginDeferredActorSpawnFromClass");
 
@@ -1256,7 +1398,9 @@ namespace
             Deactivate.Call();
         }
 
-        if (TargetClass == PumpkinClass)
+        // Both the pumpkin rocket and the normal rocket act as a hitbox only:
+        // attached to the original projectile, hidden, silent, explosion blocked.
+        if (TargetClass == PumpkinClass || TargetClass == RocketClass)
         {
             if (SpawnedMovement)
             {
@@ -1274,25 +1418,59 @@ namespace
                 Attach.Set<uint8>("ScaleRule", 0);
                 Attach.Set("bWeldSimulatedBodies", false);
                 Attach.Call();
+
+                FCall Offset(Spawned, "K2_SetActorRelativeLocation");
+
+                if (Offset.Ok())
+                {
+                    Offset.SetVector("NewRelativeLocation", HitboxOffset);
+                    Offset.Set("bSweep", false);
+                    Offset.Set("bTeleport", true);
+                    Offset.Call();
+                }
             }
 
             if (bBlockRocketExplosion)
                 RegisterRocket(Object, Spawned);
 
+            if (OriginalMovement)
+            {
+                FHitboxSync Sync;
+                Sync.Projectile = Object;
+                Sync.ProjectileIndex = Object->GetIndex();
+                Sync.Rocket = Spawned;
+                Sync.RocketIndex = Spawned->GetIndex();
+                Sync.OriginalMovement = OriginalMovement;
+                Sync.RocketMovement = SpawnedMovement;
+                Sync.RocketRoot = SpawnedRoot;
+                Sync.OriginalVelocityOffset = GetObjectOffset(OriginalMovement, "Velocity");
+                Sync.RocketVelocityOffset = SpawnedMovement ? GetObjectOffset(SpawnedMovement, "Velocity") : (uint32)-1;
+                Sync.RootVelocityOffset = SpawnedRoot ? GetObjectOffset(SpawnedRoot, "ComponentVelocity") : (uint32)-1;
+
+                if (Sync.OriginalVelocityOffset != (uint32)-1)
+                {
+                    std::lock_guard<std::mutex> Lock(RocketMutex);
+                    HitboxSyncs[Object] = Sync;
+                }
+            }
+
             if (bSilenceRocketEffects)
                 SilenceEffects(Spawned);
 
-            // The pumpkin rocket is only the hitbox: hide it, and leave the original projectile visible.
-            FCall HideActor(Spawned, "SetActorHiddenInGame");
-            HideActor.Set("bNewHidden", true);
-            HideActor.Call();
-
-            if (SpawnedRoot)
+            // Hide the hitbox unless it is set to be visible.
+            if (!bShowHitbox)
             {
-                FCall Hide(SpawnedRoot, "SetVisibility");
-                Hide.Set("bNewVisibility", false);
-                Hide.Set("bPropagateToChildren", true);
-                Hide.Call();
+                FCall HideActor(Spawned, "SetActorHiddenInGame");
+                HideActor.Set("bNewHidden", true);
+                HideActor.Call();
+
+                if (SpawnedRoot)
+                {
+                    FCall Hide(SpawnedRoot, "SetVisibility");
+                    Hide.Set("bNewVisibility", false);
+                    Hide.Set("bPropagateToChildren", true);
+                    Hide.Call();
+                }
             }
         }
 
@@ -1306,8 +1484,51 @@ namespace
             PumpkinProjectile::Log("ProcessEvent", "replaced projectile %s with %s speed=%.0f", Object->Name.ToString().c_str(), TargetClass->Name.ToString().c_str(), (double)Speed);
     }
 
+    // TEMP: logs each distinct gameplay cue the server multicasts (once each), to find the siphon effect.
+    void LogGameplayCue(UObject* Object, UFunction* Function, void* Params)
+    {
+        static std::unordered_set<std::string> Seen;
+
+        if (Seen.size() > 300)
+            return;
+
+        auto FnName = Function->Name.ToString();
+        std::string What;
+
+        auto TagOffset = GetStructOffset((const UStruct*)Function, "GameplayCueTag");
+        if (TagOffset != (uint32)-1)
+            What = "tag=" + ((FName*)((uint8*)Params + TagOffset))->ToString();
+
+        auto TagsOffset = GetStructOffset((const UStruct*)Function, "GameplayCueTags");
+        if (TagsOffset != (uint32)-1)
+        {
+            auto& Tags = *(TArray<FName>*)((uint8*)Params + TagsOffset); // FGameplayTagContainer: GameplayTags first
+            What = "tags=";
+            for (int32 i = 0; i < Tags.Num() && i < 8; i++)
+                What += Tags[i].ToString() + " ";
+        }
+
+        auto SpecOffset = GetStructOffset((const UStruct*)Function, "Spec");
+        if (SpecOffset != (uint32)-1)
+        {
+            auto Def = *(UObject**)((uint8*)Params + SpecOffset); // FGameplayEffectSpecForRPC: Def first
+            What += std::string(" effect=") + (Def ? Def->Class->Name.ToString() : std::string("null"));
+        }
+
+        auto Key = FnName + "|" + What;
+
+        if (!Seen.insert(Key).second)
+            return;
+
+        auto Owner = Object->Outer ? Object->Outer->Name.ToString() : std::string("?");
+        printf("[CueDbg] %s %s (on %s)\n", FnName.c_str(), What.c_str(), Owner.c_str());
+    }
+
     void RunHandlers(UObject* Object, UFunction* Function, void* Params, const FFnInfo& Fn, const FClassInfo& Info)
     {
+        if (Fn.Flags & FnCue)
+            LogGameplayCue(Object, Function, Params);
+
         if (Info.bFireMesh && Info.bActor)
             HandleFireMesh(Object);
 
@@ -1315,7 +1536,10 @@ namespace
             FlushFireMeshes();
 
         if (Fn.Flags & FnDestroyed)
+        {
             ForgetRocket(Object);
+            LatchedHooks.erase(Object);
+        }
 
         if ((Fn.Flags & FnScan) && Info.bActor)
             ScanUmbrella(Object);
@@ -1335,8 +1559,8 @@ namespace
         if (Fn.Flags & FnHit)
             HandleHit(Object, Function, Params, Info);
         else if (Fn.Flags & FnOverlap)
-            HandleOverlap(Object, Function, Params);
-        else if ((Fn.Flags & FnReady) && !Info.bSkipReplace)
+            HandleOverlap(Object, Function, Params, Info);
+        else if ((Fn.Flags & FnReady) && !Info.bSkipReplace && bProjectileReplacement) // 'cheat sends' toggles this
             HandleProjectileReady(Object, Info);
     }
 
@@ -1344,6 +1568,9 @@ namespace
     {
         // A suppressed rocket's explosion event never runs, so no explosion effects or sounds play.
         if (IsBlockedRocketEvent(Object, Function))
+            return;
+
+        if (::PumpkinProjectile::PreProcessEventFilter && ::PumpkinProjectile::PreProcessEventFilter(Object, Function, Params))
             return;
 
         ProcessEventOG(Object, Function, Params);
@@ -1365,6 +1592,53 @@ namespace
         }
 
         bInHandler = false;
+    }
+}
+
+void PumpkinProjectile::SyncHitboxVelocities()
+{
+    static ULONGLONG LastSync = 0;
+    auto Now = GetTickCount64();
+
+    // called once per player view update; once every few ms is plenty
+    if (Now - LastSync < 8)
+        return;
+
+    LastSync = Now;
+
+    std::lock_guard<std::mutex> Lock(RocketMutex);
+
+    // new match: everything from the old world is gone
+    auto World = (const void*)UWorld::GetWorld();
+    if (World != HitboxSyncWorld)
+    {
+        HitboxSyncWorld = World;
+        HitboxSyncs.clear();
+    }
+
+    for (auto It = HitboxSyncs.begin(); It != HitboxSyncs.end();)
+    {
+        auto& Sync = It->second;
+
+        // checked through the object table, without touching the possibly-freed objects themselves
+        bool bAlive = UObject::GObjects->GetByIndex(Sync.ProjectileIndex) == Sync.Projectile
+            && UObject::GObjects->GetByIndex(Sync.RocketIndex) == Sync.Rocket;
+
+        if (!bAlive)
+        {
+            It = HitboxSyncs.erase(It);
+            continue;
+        }
+
+        auto Velocity = *(FVector*)(__int64(Sync.OriginalMovement) + Sync.OriginalVelocityOffset);
+
+        if (Sync.RocketMovement && Sync.RocketVelocityOffset != (uint32)-1)
+            *(FVector*)(__int64(Sync.RocketMovement) + Sync.RocketVelocityOffset) = Velocity;
+
+        if (Sync.RocketRoot && Sync.RootVelocityOffset != (uint32)-1)
+            *(FVector*)(__int64(Sync.RocketRoot) + Sync.RootVelocityOffset) = Velocity;
+
+        ++It;
     }
 }
 
@@ -1413,4 +1687,17 @@ void PumpkinProjectile::Install()
 
     bool bHooked = Hook(Address, ProcessEventHook, ProcessEventOG);
     Log("ProcessEvent", "hook %s at 0x%llx (vtable slot 0x%llx)", bHooked ? "installed" : "FAILED", (unsigned long long)(Address - ImageBase), (unsigned long long)ProcessEventVft);
+}
+
+// Garbage collection can free objects and reuse their addresses, so pointer-keyed caches are dropped first.
+void PumpkinProjectile::ClearObjectCaches()
+{
+    std::unique_lock Lock(CacheMutex, std::try_to_lock);
+
+    if (!Lock.owns_lock())
+        return;
+
+    ScannedActors.clear();
+    FnCache.clear();
+    ClassCache.clear();
 }

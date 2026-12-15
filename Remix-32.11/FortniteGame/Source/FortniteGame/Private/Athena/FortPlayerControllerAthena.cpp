@@ -9,10 +9,52 @@
 #include "FortniteGame/Source/FortniteGame/Public/Items/FortPickup.h"
 #include "FortniteGame/Source/FortniteGame/Public/Quests/FortQuestManager.h"
 #include "FortniteGame/Source/FortniteAI/Public/AI/FortAthenaAIBotController.h"
-
+#include "FortniteGame/Source/FortniteGame/Public/Components/FortControllerComponent_IndicatedActorManagement.h"
+#include "ProcessEventHook.h"
+#include "CheatItemAliases.h"
+#include "SDK/SDK/CosmeticShoesRuntime_classes.hpp"
+#include "SDK/SDK/BlastBerryRuntime_classes.hpp"
 
 INIT_POSTLOAD(AFortPlayerControllerAthena);
+extern bool bProjectileReplacement;
+void UpdateFlareMarkers();
+void UpdatePlayerMapIcons();
+void TickVehicleBumps();
+void DisableBotZiplines();
+static void TickPendingWinNotifications();
 
+// Frees destroyed objects every GarbageCollectionSeconds (didy had collection switched off for the whole match).
+static ULONGLONG NextGarbageCollection = 0;
+
+static void CollectGarbageNow()
+{
+    PumpkinProjectile::ClearObjectCaches();
+    UKismetSystemLibrary::CollectGarbage(); // runs at the end of this frame
+    NextGarbageCollection = GetTickCount64() + (ULONGLONG)(std::max)(GarbageCollectionSeconds, 1) * 1000;
+}
+
+static void TickGarbageCollection()
+{
+    if (GarbageCollectionSeconds <= 0)
+        return;
+
+    auto Now = GetTickCount64();
+
+    if (NextGarbageCollection == 0)
+        NextGarbageCollection = Now + (ULONGLONG)GarbageCollectionSeconds * 1000;
+    else if (Now >= NextGarbageCollection)
+        CollectGarbageNow();
+}
+bool ActivateGameFeaturePlugin(const std::wstring& NameOrUrl);
+void ListGameFeaturePlugins(std::vector<std::tuple<std::wstring, std::wstring, bool>>& Out);
+static UObject* LoadAssetByPath(const wchar_t* Path);
+extern bool bVehicleBumps;
+extern bool bVehicleBumpDamage;
+extern double VehicleBumpMinSpeedKmh;
+extern double VehicleBumpForce;
+extern double VehicleBumpBoatUp;
+void SetPlayerMapIconsEnabled(bool bEnabled);
+extern bool bPlayerMapIcons;
 static void (*GetPlayerViewPointOG)(AFortPlayerControllerAthena*, FVector&, FRotator&);
 static void (*OnPawnDiedOG)(AFortPlayerControllerAthena*, AFortPawn*, float, const FGameplayTagContainer&, const FGameplayEffectContextHandle&, AController*, AActor*, AActor*);
 
@@ -32,9 +74,16 @@ static void InitializePlayerGameplayAbilities(AFortPlayerControllerAthena* Playe
     if (auto Interface = PlayerController->PlayerState->GetInterface(IFortAbilitySystemInterface::StaticClass()))
         InitializePlayerGameplayAbilities_(Interface);
 }
-
 static void GetPlayerViewPoint(AFortPlayerControllerAthena* PlayerController, FVector& Location, FRotator& Rotation)
 {
+    UpdateFlareMarkers();
+    UpdatePlayerMapIcons();
+    PumpkinProjectile::SyncHitboxVelocities();
+    TickVehicleBumps();
+    DisableBotZiplines();
+    TickGarbageCollection();
+    TickPendingWinNotifications();
+    TickVictoryCrowns();
     if (auto ViewTarget = PlayerController->GetViewTarget())
     {
         ViewTarget->GetActorEyesViewPoint(&Location, &Rotation);
@@ -44,8 +93,47 @@ static void GetPlayerViewPoint(AFortPlayerControllerAthena* PlayerController, FV
     GetPlayerViewPointOG(PlayerController, Location, Rotation);
 }
 
+// Kicks (UCosmeticShoesItemDefinition) set up a shoe mesh/anim that touches render resources. The server runs
+// headless, so applying them crashes its rendering thread (null read at 0x18). Keep them off the server's copy.
+static bool IsKicks(UObject* Item)
+{
+    return Item && Item->IsA(UCosmeticShoesItemDefinition::StaticClass());
+}
+
+static void StripKicks(FCosmeticLoadout& Loadout)
+{
+    auto& Slots = Loadout.Slots;
+    int32 Kept = 0;
+
+    for (int32 i = 0; i < Slots.Num(); i++)
+    {
+        auto Item = Slots[i].EquippedItemDefinitionObject;
+
+        if (IsKicks(Item))
+            continue;
+
+        if (Kept != i)
+            memcpy((void*)&Slots[Kept], (void*)&Slots[i], sizeof(FCosmeticLoadoutSlot));
+
+        Kept++;
+    }
+
+    // removed slots are dropped from the count, never destructed twice
+    Slots.NumElements = Kept;
+}
+
+static void StripKicks(AFortPlayerControllerAthena* PlayerController)
+{
+    PlayerController->CosmeticLoadoutPC.Shoes = nullptr;
+
+    if (auto CosmeticLoadout = PlayerController->CosmeticLoadoutComponent)
+        CosmeticLoadout->CachedAthenaLoadout.Shoes = nullptr;
+}
+
 static void ApplyCosmeticLoadoutToPawn(AFortPlayerControllerAthena* PlayerController, APawn* Pawn)
 {
+    StripKicks(PlayerController);
+
     if (!Pawn || !Pawn->IsA(AFortPlayerPawnAthena::StaticClass()) || !PlayerController->CosmeticLoadoutPC.Character)
         return;
 
@@ -277,8 +365,13 @@ static void ServerAcknowledgePossession(UObject* Context, FFrame& Stack)
 
     auto DefaultPickaxe = FindCachedObject(CachedDefaultPickaxe, L"/Game/Athena/Items/Weapons/WID_Harvest_Pickaxe_Athena_C_T01.WID_Harvest_Pickaxe_Athena_C_T01");
 
-    auto Pickaxe = PlayerController->CosmeticLoadoutPC.Pickaxe && PlayerController->CosmeticLoadoutPC.Pickaxe->WeaponDefinition ? (UFortItemDefinition*)PlayerController->CosmeticLoadoutPC.Pickaxe->WeaponDefinition
-                                                                                                                                 : DefaultPickaxe;
+    UFortItemDefinition* Pickaxe = DefaultPickaxe;
+
+    // the loadout component's cached loadout is what Remix uses; CosmeticLoadoutPC as a fallback
+    if (auto CosmeticLoadout = PlayerController->CosmeticLoadoutComponent; CosmeticLoadout && CosmeticLoadout->CachedAthenaLoadout.Pickaxe && CosmeticLoadout->CachedAthenaLoadout.Pickaxe->WeaponDefinition)
+        Pickaxe = (UFortItemDefinition*)CosmeticLoadout->CachedAthenaLoadout.Pickaxe->WeaponDefinition;
+    else if (PlayerController->CosmeticLoadoutPC.Pickaxe && PlayerController->CosmeticLoadoutPC.Pickaxe->WeaponDefinition)
+        Pickaxe = (UFortItemDefinition*)PlayerController->CosmeticLoadoutPC.Pickaxe->WeaponDefinition;
 
     if (GameMode->StartingItems.Num() == 0)
     {
@@ -531,6 +624,54 @@ UFortWeaponItemDefinition* GetKillerWeapon(AActor* DamageCauser)
     return Weapon && Weapon->IsA(AFortWeapon::StaticClass()) ? Weapon->WeaponData : nullptr;
 }
 
+// Crowned Victory Royale: the win screen waits a moment so the client has the Royal Royale state first (Magnesium).
+struct FPendingWinNotification
+{
+    AFortPlayerControllerAthena* Controller = nullptr;
+    int32 ControllerIndex = -1;
+    AFortPlayerPawnAthena* Pawn = nullptr;
+    int32 PawnIndex = -1;
+    UFortWeaponItemDefinition* Weapon = nullptr;
+    EDeathCause DeathCause{};
+    ULONGLONG DueTime = 0;
+};
+
+static std::vector<FPendingWinNotification> PendingWinNotifications;
+
+static void SendWinNotifications(AFortPlayerControllerAthena* Controller, AFortPlayerPawnAthena* Pawn, UFortWeaponItemDefinition* Weapon, EDeathCause DeathCause)
+{
+    Controller->PlayWinEffects(Pawn, Weapon, DeathCause, false, ERoundVictoryAnimation::Default);
+    Controller->ClientNotifyWon(Pawn, Weapon, DeathCause);
+    Controller->ClientNotifyTeamWon(Pawn, Weapon, DeathCause);
+}
+
+static void TickPendingWinNotifications()
+{
+    if (PendingWinNotifications.empty())
+        return;
+
+    auto Now = GetTickCount64();
+
+    for (size_t i = 0; i < PendingWinNotifications.size();)
+    {
+        auto Pending = PendingWinNotifications[i];
+
+        if (Now < Pending.DueTime)
+        {
+            ++i;
+            continue;
+        }
+
+        PendingWinNotifications.erase(PendingWinNotifications.begin() + i);
+
+        if (UObject::GObjects->GetByIndex(Pending.ControllerIndex) != (UObject*)Pending.Controller)
+            continue;
+
+        auto Pawn = UObject::GObjects->GetByIndex(Pending.PawnIndex) == (UObject*)Pending.Pawn ? Pending.Pawn : nullptr;
+        SendWinNotifications(Pending.Controller, Pawn, Pending.Weapon, Pending.DeathCause);
+    }
+}
+
 void ReportElimination(AFortGameModeAthena* GameMode, AFortPlayerStateAthena* PlayerState, AFortPlayerStateAthena* KillerPlayerState, AFortPlayerPawnAthena* KillerPawn, UFortWeaponItemDefinition* KillerWeapon, EDeathCause DeathCause)
 {
     static auto StartEndGamePhaseTeam = (bool (*)(AFortGameModeAthena*, uint8, AFortPlayerStateAthena*, int32, APawn*, UFortWeaponItemDefinition*, EDeathCause))(ImageBase + 0x918EFF4);
@@ -542,26 +683,58 @@ void ReportElimination(AFortGameModeAthena* GameMode, AFortPlayerStateAthena* Pl
     auto TeamInfo = ((AFortTeamInfo* (*)(AFortGameStateAthena*, uint8))GameState->VTable[0x136])(GameState, PlayerState->TeamIndex);
     auto bTeamPlaced = TeamInfo && TeamInfo->IsA(AFortTeamInfoAthena::StaticClass()) && *(int32*)(uint64(TeamInfo) + 0x410) > 0;
 
+    SnapshotCrownHolders();
+
     if (PlayerState->Place == 0 && !bTeamPlaced && GameMode->TeamAlivePlayers.IsValidIndex(TeamAliveIndex) && GameMode->TeamAlivePlayers[TeamAliveIndex] <= 0)
         StartEndGamePhaseTeam(GameMode, PlayerState->TeamIndex, nullptr, GameState->TeamsLeft + 1, KillerPawn, KillerWeapon, DeathCause);
 
     TournamentPlayerEliminated(GameMode, PlayerState, KillerPlayerState == PlayerState ? nullptr : KillerPlayerState);
     SendPlacementUpdate(KillerPlayerController);
 
+    // last team standing: crowns go out now, before any win screen (also when the last enemy wasn't killed by them)
+    if (GameState->TeamsLeft <= 1 && Playlist)
+    {
+        for (int32 i = 0; i < GameMode->TeamAlivePlayers.Num(); i++)
+        {
+            if (GameMode->TeamAlivePlayers[i] <= 0)
+                continue;
+
+            auto WinningTeam = (uint8)(i + Playlist->DefaultFirstTeam);
+
+            for (auto& Player : GameState->PlayerArray)
+            {
+                auto TeamPlayer = (AFortPlayerStateAthena*)Player;
+
+                if (TeamPlayer && TeamPlayer->IsA(AFortPlayerStateAthena::StaticClass()) && !TeamPlayer->bIsABot && TeamPlayer->TeamIndex == WinningTeam &&
+                    TeamPlayer->Owner && TeamPlayer->Owner->IsA(AFortPlayerControllerAthena::StaticClass()))
+                {
+                    printf("[VictoryCrown] team %d is the last team standing\n", (int)WinningTeam);
+                    AwardVictoryCrownWin((AFortPlayerControllerAthena*)TeamPlayer->Owner);
+                    break;
+                }
+            }
+
+            break;
+        }
+    }
+
     if (KillerPlayerState && KillerPlayerState != PlayerState && KillerPlayerState->Place == 1)
     {
         if (KillerPlayerController)
         {
-            GrantVictoryCrownAwards(KillerPlayerController);
-            KillerPlayerController->PlayWinEffects(KillerPawn, KillerWeapon, DeathCause, false, ERoundVictoryAnimation::Default);
-            KillerPlayerController->ClientNotifyWon(KillerPawn, KillerWeapon, DeathCause);
-            KillerPlayerController->ClientNotifyTeamWon(KillerPawn, KillerWeapon, DeathCause);
+            // crown wins (Magnesium): crown for the winning team, or a Crowned Victory Royale if they held one
+            // (a Crowned Victory Royale's win screen is held back a moment by the crown code)
+            AwardVictoryCrownWin(KillerPlayerController);
+            SendWinNotifications(KillerPlayerController, KillerPawn, KillerWeapon, DeathCause);
         }
 
         GameState->WinningTeam = KillerPlayerState->TeamIndex;
         GameState->OnRep_WinningTeam();
         GameState->WinningPlayerState = KillerPlayerState;
         GameState->OnRep_WinningPlayerState();
+        UNetPushModelHelpers::MarkPropertyDirty(GameState, FName(L"WinningTeam"));
+        UNetPushModelHelpers::MarkPropertyDirty(GameState, FName(L"WinningPlayerState"));
+        GameState->ForceNetUpdate();
     }
 
     for (auto& PlacedPlayer : GameState->PlayerArray)
@@ -576,6 +749,8 @@ void ReportElimination(AFortGameModeAthena* GameMode, AFortPlayerStateAthena* Pl
     }
 }
 
+// Ported from Remix 32.11: hand the loadout (kicks included) to the controller's and pawn's cosmetic loadout
+// components and let the game apply it, instead of rebuilding an FFortAthenaLoadout by hand.
 static void ServerSetMultiProductCosmeticLoadout(UObject* Context, FFrame& Stack)
 {
     FCosmeticLoadout LoadoutTemp{};
@@ -586,97 +761,29 @@ static void ServerSetMultiProductCosmeticLoadout(UObject* Context, FFrame& Stack
     Stack.IncrementCode();
 
     auto PlayerController = (AFortPlayerControllerAthena*)Context;
-    auto CosmeticLoadoutComponent = PlayerController->CosmeticLoadoutComponent;
+    auto CosmeticLoadout = PlayerController->CosmeticLoadoutComponent;
 
-    if (!CosmeticLoadoutComponent)
+    if (!CosmeticLoadout)
         return;
 
-    static auto SetCosmeticLoadout = (void (*)(UFortControllerComponent_CosmeticLoadout*, const FCosmeticLoadout*))(ImageBase + 0x9672F80);
-    static auto BroadcastActiveArchetypesChanged = (void (*)(void*))(ImageBase + 0x4B6F354);
-    static auto GetCosmeticLoadout = (FFortAthenaLoadout* (*)(AFortPlayerControllerAthena*, FFortAthenaLoadout*, bool, bool*))(ImageBase + 0xA22C2B8);
-    static auto DestructAthenaLoadout = (void (*)(FFortAthenaLoadout*))(ImageBase + 0x25D5B28);
-    static auto CachedLoadoutCharacterInfoName = FName(L"CachedLoadoutCharacterInfo");
+    static auto SetCosmeticLoadoutController = (void (*)(UFortControllerComponent_CosmeticLoadout*, const FCosmeticLoadout&))(ImageBase + 0x9672F80);
 
-    SetCosmeticLoadout(CosmeticLoadoutComponent, &Loadout);
+    StripKicks(Loadout);
+    SetCosmeticLoadoutController(CosmeticLoadout, Loadout);
+    StripKicks(PlayerController);
 
-    auto& ActiveArchetypes = CosmeticLoadoutComponent->ActiveArchetypes;
+    if (auto Pawn = PlayerController->MyFortPawn; Pawn && Pawn->IsA(AFortPlayerPawn::StaticClass()))
+        if (auto PawnCosmetics = ((AFortPlayerPawn*)Pawn)->CosmeticLoadoutComponent)
+            PawnCosmetics->SetCosmeticLoadout(Loadout);
 
-    if (ActiveArchetypes.Num() != Archetypes.Num() || (Archetypes.Num() != 0 && memcmp(ActiveArchetypes.Data, Archetypes.Data, Archetypes.Num() * sizeof(FCosmeticLoadoutActiveArchetype)) != 0))
-    {
-        ActiveArchetypes.Free();
+    CosmeticLoadout->ActiveArchetypes.Free();
 
-        for (auto& Archetype : Archetypes)
-            ActiveArchetypes.Add(Archetype);
+    for (auto& Archetype : Archetypes)
+        CosmeticLoadout->ActiveArchetypes.Add(Archetype);
 
-        BroadcastActiveArchetypesChanged((uint8*)CosmeticLoadoutComponent + 0x360);
-    }
-
-    alignas(16) uint8 LoadoutData[0x400];
-    auto AthenaLoadout = (FFortAthenaLoadout*)LoadoutData;
-    bool bFromComponent = false;
-
-    GetCosmeticLoadout(PlayerController, AthenaLoadout, false, &bFromComponent);
-
-    if (bFromComponent)
-    {
-        auto CosmeticLoadoutInterface = (void**)(uint64(PlayerController) + 0x868);
-        ((void (*)(void**, FFortAthenaLoadout*))(*(void***)CosmeticLoadoutInterface)[4])(CosmeticLoadoutInterface, AthenaLoadout);
-    }
-
-    DestructAthenaLoadout(AthenaLoadout);
-
-    if (!bFromComponent)
-        return;
-
-    auto PlayerState = (AFortPlayerStateAthena*)PlayerController->PlayerState;
-
-    PlayerState->CachedLoadoutCharacterInfo.CachedLoadoutCharacterUngated = PlayerController->CosmeticLoadoutPC.Character;
-    UNetPushModelHelpers::MarkPropertyDirty(PlayerState, CachedLoadoutCharacterInfoName);
-
-    auto MyFortPawn = PlayerController->MyFortPawn;
-    auto WorldInventory = (AFortInventory*)PlayerController->WorldInventory.ObjectPointer;
-
-    if (MyFortPawn)
-        ApplyCosmeticLoadoutToPawn(PlayerController, MyFortPawn);
-
-    auto Pickaxe = PlayerController->CosmeticLoadoutPC.Pickaxe;
-
-    if (!WorldInventory || !Pickaxe || !Pickaxe->WeaponDefinition)
-        return;
-
-    std::vector<FGuid> OldPickaxes;
-    bool bHasPickaxe = false;
-    bool bWasEquipped = false;
-
-    for (auto& Entry : WorldInventory->Inventory.ReplicatedEntries)
-    {
-        if (!Entry.ItemDefinition || ((UFortItemDefinition*)Entry.ItemDefinition)->ItemType != EFortItemType::WeaponHarvest)
-            continue;
-
-        if (Entry.ItemDefinition == Pickaxe->WeaponDefinition)
-        {
-            bHasPickaxe = true;
-            continue;
-        }
-
-        if (MyFortPawn && MyFortPawn->CurrentWeapon && MyFortPawn->CurrentWeapon->ItemEntryGuid == Entry.ItemGuid)
-            bWasEquipped = true;
-
-        OldPickaxes.push_back(Entry.ItemGuid);
-    }
-
-    if (OldPickaxes.empty())
-        return;
-
-    for (auto& OldPickaxe : OldPickaxes)
-        Remove(WorldInventory, OldPickaxe);
-
-    auto NewPickaxe = bHasPickaxe ? FindItemInstance(WorldInventory, Pickaxe->WeaponDefinition) : GiveItem(WorldInventory, Pickaxe->WeaponDefinition);
-
-    if (bWasEquipped && NewPickaxe && MyFortPawn)
-        MyFortPawn->EquipWeaponDefinition((UFortWeaponItemDefinition*)NewPickaxe->ItemEntry.ItemDefinition, NewPickaxe->ItemEntry.ItemGuid, NewPickaxe->ItemEntry.TrackerGuid, false);
+    CosmeticLoadout->OnRep_ActiveArchetypes();
 }
-
+void UpdateFlareMarkers();
 static void ServerPlaySquadQuickChatMessage(UObject* Context, FFrame& Stack)
 {
     FAthenaQuickChatActiveEntry ChatEntryTemp{};
@@ -717,8 +824,566 @@ void PlaceLateGamePawn(AController* Controller, AFortPawn* Pawn)
     Pawn->SetShield(100.f);
     Pawn->K2_SetActorLocation(Aircraft->K2_GetActorLocation() + FVector(UKismetMathLibrary::DegCos(Angle) * Distance, UKismetMathLibrary::DegSin(Angle) * Distance, 0.), false, nullptr, true);
 }
+
 static std::unordered_map<std::string, std::vector<FVector>> Waypoints;
 void StartAircraftPhase(UFortGameStateComponent_BattleRoyaleGamePhaseLogic* GamePhaseLogic);
+void MarkActorWithFlare(AActor* Actor, uint8 OnlyTeam);
+
+// How far from the flare's explosion enemies get revealed (Unreal units, 100 = 1m), measured along the ground.
+static constexpr float FlareRadius = 4000.f; // 40m
+
+// The flare doesn't burst in the air by itself on the server, so it bursts on whichever comes first:
+// hitting something, reaching the top of its arc (when fired upward), or this fuse.
+static constexpr ULONGLONG FlareFuseMs = 3000;
+
+struct FFlareTrack
+{
+    uint8 Team = 255;
+    AActor* Shooter = nullptr;
+    FVector LastLoc{};
+    ULONGLONG SpawnTime = 0;
+    bool bClimbing = false;
+    int StillScans = 0;
+    bool bExploded = false;
+};
+
+// Last explosion time per shooter, so the burst's extra spark projectiles can't re-trigger the reveal.
+static std::unordered_map<AActor*, ULONGLONG> LastFlareExplosion;
+static constexpr ULONGLONG FlareBurstCooldownMs = 1500;
+
+static std::unordered_map<AActor*, FFlareTrack> TrackedFlares;
+static ULONGLONG LastFlareScan = 0;
+
+// Radius is measured along the ground (ignores height), so a flare bursting high above
+// still reveals the people underneath it.
+static void MarkEnemiesNear(const FVector& Loc, uint8 Team, float Radius)
+{
+    TArray<AFortPlayerPawnAthena*> Pawns;
+    GetAll<AFortPlayerPawnAthena>(Pawns);
+
+    for (auto& Pawn : Pawns)
+    {
+        if (!Pawn || !Pawn->PlayerState || Pawn->GetHealth() <= 0.f)
+            continue;
+
+        if (((AFortPlayerStateAthena*)Pawn->PlayerState)->TeamIndex == Team)
+            continue;
+
+        FVector P = Pawn->K2_GetActorLocation();
+        double Dx = P.X - Loc.X, Dy = P.Y - Loc.Y;
+
+        if (Dx * Dx + Dy * Dy <= (double)Radius * Radius)
+            MarkActorWithFlare(Pawn, Team);
+    }
+
+    Pawns.Free();
+}
+
+static bool ContainsFlareName(std::string S)
+{
+    std::transform(S.begin(), S.end(), S.begin(), [](unsigned char c) { return (char)std::tolower(c); });
+    return S.find("fringeplank") != std::string::npos || S.find("flare") != std::string::npos;
+}
+
+// Only the flare's own projectile class (B_Prj_Ranged_FringePlank_Athena_V2_C) counts. Don't go by the
+// owning weapon: the 'sends' projectile replacement spawns a rocket owned by the flare gun too.
+static bool IsFlareProjectile(AActor* Proj)
+{
+    return Proj->Class && ContainsFlareName(Proj->Class->GetName());
+}
+
+static void ExplodeFlare(FFlareTrack& Track)
+{
+    if (Track.bExploded)
+        return;
+
+    Track.bExploded = true;
+
+    auto Now = GetTickCount64();
+    auto& Last = LastFlareExplosion[Track.Shooter];
+
+    if (Now - Last < FlareBurstCooldownMs)
+        return;
+
+    Last = Now;
+    MarkEnemiesNear(Track.LastLoc, Track.Team, FlareRadius);
+}
+
+void UpdateFlareMarkers()
+{
+    auto Now = GetTickCount64();
+
+    if (Now - LastFlareScan < 30)
+        return;
+
+    LastFlareScan = Now;
+
+    TArray<AFortProjectileBase*> Projectiles;
+    GetAll<AFortProjectileBase>(Projectiles);
+
+    std::unordered_set<AActor*> Alive;
+
+    for (auto& Proj : Projectiles)
+    {
+        if (!Proj || !IsFlareProjectile(Proj))
+            continue;
+
+        Alive.insert(Proj);
+
+        auto It = TrackedFlares.find(Proj);
+
+        if (It == TrackedFlares.end())
+        {
+            FFlareTrack Track{};
+            Track.LastLoc = Proj->K2_GetActorLocation();
+            Track.SpawnTime = Now;
+
+            AActor* Shooter = Proj->Instigator;
+
+            if (!Shooter && Proj->Owner)
+                Shooter = Proj->Owner->IsA(APawn::StaticClass()) ? Proj->Owner : Proj->Owner->Owner;
+
+            if (Shooter && Shooter->IsA(APawn::StaticClass()))
+            {
+                auto PS = ((APawn*)Shooter)->PlayerState;
+                if (PS && PS->IsA(AFortPlayerStateAthena::StaticClass()))
+                {
+                    Track.Team = ((AFortPlayerStateAthena*)PS)->TeamIndex;
+                    Track.Shooter = Shooter;
+                }
+            }
+
+            // sparks/sub-projectiles with no player behind them would mark for everyone - skip them
+            if (!Track.Shooter)
+                Track.bExploded = true;
+
+            TrackedFlares.emplace(Proj, Track);
+            continue;
+        }
+
+        auto& Track = It->second;
+
+        if (Track.bExploded)
+            continue;
+
+        auto Loc = Proj->K2_GetActorLocation();
+        double Dx = Loc.X - Track.LastLoc.X, Dy = Loc.Y - Track.LastLoc.Y, Dz = Loc.Z - Track.LastLoc.Z;
+        double Moved = sqrt(Dx * Dx + Dy * Dy + Dz * Dz);
+        Track.LastLoc = Loc;
+
+        // vertical speed from the movement component, to catch the top of the arc
+        double VerticalSpeed = 0.0;
+        if (auto Movement = Proj->ProjectileMovementComponent)
+            VerticalSpeed = Movement->Velocity.Z;
+
+        if (VerticalSpeed > 300.0)
+            Track.bClimbing = true;
+
+        bool bOldEnough = Now - Track.SpawnTime >= 250;
+
+        if (Proj->bStoppedSimulatingDueToHit)                     // hit something
+            ExplodeFlare(Track);
+        else if (bOldEnough && Proj->bHidden)                     // game hid it
+            ExplodeFlare(Track);
+        else if (Track.bClimbing && VerticalSpeed <= 0.0)         // top of its arc
+            ExplodeFlare(Track);
+        else if (Now - Track.SpawnTime >= FlareFuseMs)            // fuse ran out
+            ExplodeFlare(Track);
+        else if (bOldEnough && Moved < 2.0 && ++Track.StillScans >= 4) // stuck
+            ExplodeFlare(Track);
+        else if (Moved >= 2.0)
+            Track.StillScans = 0;
+    }
+
+    Projectiles.Free();
+
+    // flares that vanished since the last scan exploded at their last known position
+    for (auto It = TrackedFlares.begin(); It != TrackedFlares.end();)
+    {
+        if (!Alive.count(It->first))
+        {
+            ExplodeFlare(It->second);
+            It = TrackedFlares.erase(It);
+        }
+        else
+            ++It;
+    }
+}
+// Finds an item that isn't loaded yet by its name (e.g. WID_Athena_AppleSunSmall) through the asset manager's
+// primary asset lists (items are registered as "<ItemType>:<Name>"), then switches on its plugin and loads it.
+static UFortItemDefinition* LoadItemByName(const std::string& Name)
+{
+    auto ToLower = [](std::string S)
+    {
+        std::transform(S.begin(), S.end(), S.begin(), [](unsigned char c) { return (char)std::tolower(c); });
+        return S;
+    };
+
+    static const wchar_t* GameplayTypes[] = { L"WeaponRanged", L"WeaponMelee", L"Weapon", L"AthenaGadget", L"Gadget", L"Consumable", L"Trap", L"Ammo",
+        L"WorldItem", L"Food", L"Ingredient", L"MultiItem", L"WeaponMod", L"Vehicle", L"WeaponHarvest", L"BuildingPiece", L"EditTool", L"ItemCache" };
+
+    auto Wanted = ToLower(Name);
+
+    for (auto TypeName : GameplayTypes)
+    {
+        FPrimaryAssetType Type{};
+        Type.Name = FName(TypeName);
+
+        TArray<FPrimaryAssetId> Ids;
+        UKismetSystemLibrary::GetPrimaryAssetIdList(Type, &Ids);
+
+        for (auto& Id : Ids)
+        {
+            if (ToLower(Id.PrimaryAssetName.ToString()) != Wanted)
+                continue;
+
+            auto Soft = UKismetSystemLibrary::GetSoftObjectReferenceFromPrimaryAssetId(Id);
+            auto Path = UKismetSystemLibrary::Conv_SoftObjectReferenceToString(Soft).ToString();
+            Ids.Free();
+
+            // /PluginName/... -> make sure that plugin is on before loading from it
+            if (Path.size() > 1 && Path[0] == '/')
+            {
+                auto Root = Path.substr(1, Path.find('/', 1) - 1);
+
+                if (ToLower(Root) != "game")
+                    ActivateGameFeaturePlugin(std::wstring(Root.begin(), Root.end()));
+            }
+
+            auto Loaded = UKismetSystemLibrary::LoadAsset_Blocking(Soft);
+            printf("[GiveItem] %s -> %s (%s)\n", Name.c_str(), Path.c_str(), Loaded ? "loaded" : "failed to load");
+
+            return Loaded && Loaded->IsA(UFortItemDefinition::StaticClass()) ? (UFortItemDefinition*)Loaded : nullptr;
+        }
+
+        Ids.Free();
+    }
+
+    return nullptr;
+}
+
+static std::string CheatLower(std::string S)
+{
+    std::transform(S.begin(), S.end(), S.begin(), [](unsigned char c) { return (char)std::tolower(c); });
+    return S;
+}
+
+// Cheap lookups: full path that's already loaded, or the name of a loaded item.
+static UFortItemDefinition* FindLoadedItem(const std::string& NameOrPath)
+{
+    std::wstring Wide(NameOrPath.begin(), NameOrPath.end());
+
+    if (auto Found = FindObject<UFortItemDefinition>(Wide.c_str()))
+        return Found;
+
+    auto Wanted = CheatLower(NameOrPath);
+
+    for (int i = 0; i < UObject::GObjects->Num(); i++)
+    {
+        auto Object = UObject::GObjects->GetByIndex(i);
+
+        if (Object && Object->Class && !Object->IsDefaultObject() && Object->IsA(UFortItemDefinition::StaticClass()) && CheatLower(Object->Name.ToString()) == Wanted)
+            return (UFortItemDefinition*)Object;
+    }
+
+    return nullptr;
+}
+
+// Loads an item that isn't in memory yet: by full path (switching on its plugin first) or by name.
+static UFortItemDefinition* LoadUnloadedItem(const std::string& NameOrPath)
+{
+    if (NameOrPath.size() > 1 && NameOrPath[0] == '/')
+    {
+        auto Root = NameOrPath.substr(1, NameOrPath.find('/', 1) - 1);
+
+        if (CheatLower(Root) != "game")
+            ActivateGameFeaturePlugin(std::wstring(Root.begin(), Root.end()));
+
+        std::wstring Wide(NameOrPath.begin(), NameOrPath.end());
+        auto Loaded = LoadAssetByPath(Wide.c_str());
+        return Loaded && Loaded->IsA(UFortItemDefinition::StaticClass()) ? (UFortItemDefinition*)Loaded : nullptr;
+    }
+
+    return LoadItemByName(NameOrPath);
+}
+
+// Loaded class by full path, or by name (with or without _C).
+static UClass* FindLoadedClass(const std::string& NameOrPath)
+{
+    if (NameOrPath.find('/') != std::string::npos)
+    {
+        std::wstring Wide(NameOrPath.begin(), NameOrPath.end());
+        return FindObject<UClass>(Wide.c_str());
+    }
+
+    auto Wanted = CheatLower(NameOrPath);
+    auto WantedC = Wanted + "_c";
+
+    for (int i = 0; i < UObject::GObjects->Num(); i++)
+    {
+        auto Object = UObject::GObjects->GetByIndex(i);
+
+        if (!Object || !Object->Class || !Object->IsA(UClass::StaticClass()))
+            continue;
+
+        auto Name = CheatLower(Object->Name.ToString());
+
+        if (Name == WantedC || Name == Wanted)
+            return (UClass*)Object;
+    }
+
+    return nullptr;
+}
+
+// Loads a blueprint class by path (/Plugin/Dir/Asset[.Asset_C]), switching its plugin on first.
+static UClass* LoadClassPath(std::string Path)
+{
+    if (Path.size() < 2 || Path[0] != '/')
+        return nullptr;
+
+    auto Slash = Path.find_last_of('/');
+
+    if (Path.find('.', Slash) == std::string::npos)
+        Path += "." + Path.substr(Slash + 1) + "_C";
+    else if (!CheatLower(Path).ends_with("_c"))
+        Path += "_C";
+
+    std::wstring Wide(Path.begin(), Path.end());
+
+    if (auto Found = FindObject<UClass>(Wide.c_str()))
+        return Found;
+
+    auto Root = Path.substr(1, Path.find('/', 1) - 1);
+
+    if (CheatLower(Root) != "game")
+        ActivateGameFeaturePlugin(std::wstring(Root.begin(), Root.end()));
+
+    auto Loaded = LoadAssetByPath(Wide.c_str());
+    return Loaded && Loaded->IsA(UClass::StaticClass()) ? (UClass*)Loaded : nullptr;
+}
+
+static bool ParseCheatFloat(const std::string& Text, float& Out)
+{
+    if (Text.empty())
+        return false;
+
+    char* End = nullptr;
+    Out = strtof(Text.c_str(), &End);
+    return End && *End == 0;
+}
+
+// ---- vehicles from any playlist (like the crash pad jrs): the asset manager knows every vehicle definition,
+// loaded or not, so we look them up there, switch on their plugin and load them.
+
+struct FVehicleEntry
+{
+    std::string Name;
+    FPrimaryAssetId Id;
+};
+
+static void GetAllVehicleDefinitions(std::vector<FVehicleEntry>& Out)
+{
+    // the primary asset type vehicle definitions are registered under, taken from any vehicle that's loaded
+    std::vector<std::wstring> Types = { L"Vehicle", L"AthenaVehicle", L"FortVehicleItemDefinition" };
+
+    for (int i = 0; i < UObject::GObjects->Num(); i++)
+    {
+        auto Object = UObject::GObjects->GetByIndex(i);
+
+        if (!Object || !Object->Class || Object->IsDefaultObject() || !Object->IsA(UFortVehicleItemDefinition::StaticClass()))
+            continue;
+
+        auto TypeA = UKismetSystemLibrary::GetPrimaryAssetIdFromObject(Object).PrimaryAssetType.Name.ToString();
+        std::wstring Type(TypeA.begin(), TypeA.end());
+
+        if (!Type.empty() && Type != L"None" && std::find(Types.begin(), Types.end(), Type) == Types.end())
+            Types.push_back(Type);
+    }
+
+    std::set<std::string> Seen;
+
+    for (auto& TypeName : Types)
+    {
+        FPrimaryAssetType Type{};
+        Type.Name = FName(TypeName.c_str());
+
+        TArray<FPrimaryAssetId> Ids;
+        UKismetSystemLibrary::GetPrimaryAssetIdList(Type, &Ids);
+
+        for (auto& Id : Ids)
+        {
+            auto Name = Id.PrimaryAssetName.ToString();
+
+            if (Seen.insert(CheatLower(Name)).second)
+                Out.push_back({ Name, Id });
+        }
+
+        Ids.Free();
+    }
+}
+
+static UClass* VehicleClassFromDefinition(UFortVehicleItemDefinition* Definition)
+{
+    if (!Definition)
+        return nullptr;
+
+    if (auto Loaded = Definition->VehicleActorClass.Get())
+        return Loaded;
+
+    auto PackageName = Definition->VehicleActorClass.ObjectID.AssetPath.PackageName.GetRawString();
+    auto AssetName = Definition->VehicleActorClass.ObjectID.AssetPath.AssetName.GetRawString();
+
+    if (PackageName.empty() || AssetName.empty())
+        return nullptr;
+
+    return LoadClassPath(PackageName + "." + AssetName);
+}
+
+static std::vector<std::string> VehicleSearchTerms(const std::string& Token)
+{
+    static const std::unordered_map<std::string, std::vector<std::string>> Synonyms = {
+        { "boat", { "meatball", "boat" } }, { "motorboat", { "meatball", "boat" } },
+        { "plane", { "biplane", "ferret", "plane" } }, { "biplane", { "biplane", "ferret" } },
+        { "heli", { "hoagie", "heli" } }, { "helicopter", { "hoagie", "heli" } }, { "choppa", { "hoagie" } },
+        { "hoverboard", { "jackal", "hoverboard" } }, { "driftboard", { "jackal", "driftboard" } },
+        { "ufo", { "nevada", "ufo", "saucer" } }, { "saucer", { "nevada", "saucer" } },
+        { "quad", { "antelope", "quad" } }, { "quadcrasher", { "antelope" } },
+        { "baller", { "octopus", "baller" } }, { "bike", { "dirtbike", "motorcycle", "bike" } },
+        { "dirtbike", { "dirtbike", "motorcycle" } }, { "motorcycle", { "motorcycle", "dirtbike" } },
+        { "cart", { "shoppingcart", "cart" } }, { "golfcart", { "golfcart", "golf" } },
+        { "octane", { "rock_vehicle", "rockvehicle", "octane" } }, { "mech", { "mech", "brute" } },
+    };
+
+    if (auto Found = Synonyms.find(Token); Found != Synonyms.end())
+        return Found->second;
+
+    return { Token };
+}
+
+static int32 ScoreVehicleName(const std::string& LowerName, const std::vector<std::string>& Terms)
+{
+    int32 Best = -1;
+
+    for (size_t t = 0; t < Terms.size(); t++)
+    {
+        auto& Term = Terms[t];
+        auto Pos = LowerName.find(Term);
+
+        if (Pos == std::string::npos)
+            continue;
+
+        int32 Score = 100 - (int32)t * 5;            // earlier synonyms win
+        if (LowerName == Term || LowerName == "vid_" + Term)
+            Score += 50;
+        if (LowerName.ends_with(Term) || LowerName.ends_with(Term + "_vehicle"))
+            Score += 10;
+        if (LowerName.starts_with("vid_"))
+            Score += 4;
+        Score -= (int32)LowerName.size() / 8;        // prefer the plain version over variants
+
+        Best = (std::max)(Best, Score);
+    }
+
+    return Best;
+}
+
+// Finds a vehicle by name among every vehicle definition the game has, loading it (and its plugin) if needed.
+static UClass* LoadVehicleAnywhere(const std::string& Token)
+{
+    auto Terms = VehicleSearchTerms(CheatLower(Token));
+
+    auto TryLoad = [&]() -> UClass*
+        {
+            std::vector<FVehicleEntry> Vehicles;
+            GetAllVehicleDefinitions(Vehicles);
+
+            const FVehicleEntry* Best = nullptr;
+            int32 BestScore = -1;
+
+            for (auto& Vehicle : Vehicles)
+            {
+                auto Score = ScoreVehicleName(CheatLower(Vehicle.Name), Terms);
+
+                if (Score > BestScore)
+                {
+                    BestScore = Score;
+                    Best = &Vehicle;
+                }
+            }
+
+            if (!Best)
+                return nullptr;
+
+            auto Soft = UKismetSystemLibrary::GetSoftObjectReferenceFromPrimaryAssetId(Best->Id);
+            auto Path = UKismetSystemLibrary::Conv_SoftObjectReferenceToString(Soft).ToString();
+
+            if (Path.size() > 1 && Path[0] == '/')
+            {
+                auto Root = Path.substr(1, Path.find('/', 1) - 1);
+
+                if (CheatLower(Root) != "game")
+                    ActivateGameFeaturePlugin(std::wstring(Root.begin(), Root.end()));
+            }
+
+            auto Loaded = UKismetSystemLibrary::LoadAsset_Blocking(Soft);
+            auto Class = Loaded && Loaded->IsA(UFortVehicleItemDefinition::StaticClass()) ? VehicleClassFromDefinition((UFortVehicleItemDefinition*)Loaded) : nullptr;
+
+            printf("[Summon] %s -> %s (%s)\n", Token.c_str(), Path.c_str(), Class ? "loaded" : "failed to load");
+            return Class;
+        };
+
+    if (auto Class = TryLoad())
+        return Class;
+
+    // not registered yet: its plugin is probably off. Switch on plugins named like it, then look again.
+    std::vector<std::tuple<std::wstring, std::wstring, bool>> Plugins;
+    ListGameFeaturePlugins(Plugins);
+
+    bool bActivated = false;
+
+    for (auto& [Name, Url, bActive] : Plugins)
+    {
+        if (bActive)
+            continue;
+
+        auto LowerName = CheatLower(std::string(Name.begin(), Name.end()));
+
+        for (auto& Term : Terms)
+        {
+            if (Term.size() >= 3 && LowerName.find(Term) != std::string::npos)
+            {
+                printf("[Summon] switching on plugin %ls for '%s'\n", Name.c_str(), Token.c_str());
+                ActivateGameFeaturePlugin(Name);
+                bActivated = true;
+                break;
+            }
+        }
+    }
+
+    return bActivated ? TryLoad() : nullptr;
+}
+
+// Magnesium-style item lookup for 'cheat give': path/name, then shortcuts (pump, tac, crash...), then unloaded items.
+static UFortItemDefinition* FindItemForCheat(const std::string& Arg)
+{
+    if (Arg.empty())
+        return nullptr;
+
+    if (auto Item = FindLoadedItem(Arg))
+        return Item;
+
+    if (auto Alias = CheatItemAliases.find(CheatLower(Arg)); Alias != CheatItemAliases.end())
+    {
+        if (auto Item = FindLoadedItem(Alias->second))
+            return Item;
+
+        if (auto Item = LoadUnloadedItem(Alias->second))
+            return Item;
+    }
+
+    return LoadUnloadedItem(Arg);
+}
+
 static void ServerCheat(AFortPlayerController* _this, FString Msg)
 {
     if (!_this)
@@ -754,8 +1419,7 @@ static void ServerCheat(AFortPlayerController* _this, FString Msg)
             if (!Path.ends_with("_C"))
                 Path += "_C";
 
-            std::wstring WPath(Path.begin(), Path.end());
-            return FindObject<UClass>(WPath.c_str());
+            return LoadClassPath(Path);
         };
 
     auto ResolveVehicle = [&](std::string Token) -> UFortVehicleItemDefinition*
@@ -832,7 +1496,42 @@ static void ServerCheat(AFortPlayerController* _this, FString Msg)
 
     auto command = ToLower(args[0]);
 
-    if (command == "level")
+    if (command == "help" || command == "?" || command == "commands")
+    {
+        static const wchar_t* HelpLines[] = {
+            L"Cheat commands (type: cheat <command>):",
+            L"help - show this list",
+            L"god - toggle god mode",
+            L"level [number|random] - set your displayed season level",
+            L"give <item/shortcut> [count] - give an item (e.g. give pump, give crash, give WID_...)",
+            L"summon <name/path> [count] [x y z] [s2] [h10] [hp100] [N/E/S/W] - spawn vehicles/actors (car, tank, boat, chest...)",
+            L"launch <x> <y> <z> - launch yourself",
+            L"savewaypoint (s) <name> [override] - save your position",
+            L"waypoint (w) <name> [previous] - teleport to a saved position",
+            L"tpbot - teleport the nearest bot in front of you",
+            L"startaircraft - start the battle bus phase",
+            L"flare - mark the nearest enemy like a flare",
+            L"bumps [on|off|damage|force <n>|boat <n>|speed <km/h>|status] - vehicle bump settings",
+            L"reboots [on|off|status] - turn Reload respawns on or off",
+            L"crowns [on|off] - give everyone a crown after the bus (crown win screen)",
+            L"gc [seconds] - free unused memory now, or set how often it happens (0 = off)",
+            L"vehicles [filter] - list every vehicle in the game (summon any of them by name)",
+            L"feature [list|<plugin>] - list game-feature plugins or switch one on",
+            L"mapicons - toggle player icons on the map/minimap",
+            L"permmark - toggle permanent marks",
+            L"sends - toggle projectile replacement",
+            L"botdebug - toggle the bot debug minimap",
+            L"findproj - print live projectiles to the server console",
+            L"findflare - print flare actors/assets to the server console",
+        };
+
+        for (auto Line : HelpLines)
+        {
+            _this->ClientMessage(FString(Line), FName(L"System"), 10.f);
+            printf("%ls\n", Line);
+        }
+    }
+    else if (command == "level")
     {
         auto PlayerState = (AFortPlayerStateAthena*)_this->PlayerState;
         if (!PlayerState)
@@ -852,6 +1551,296 @@ static void ServerCheat(AFortPlayerController* _this, FString Msg)
         PlayerState->SeasonLevelUIDisplay = NewLevel;
         PlayerState->OnRep_SeasonLevelUIDisplay();
     }
+    else if (command == "bumps")
+    {
+        auto Sub = args.size() >= 2 ? ToLower(args[1]) : std::string();
+        double Value = 0.0;
+        bool bHasValue = false;
+
+        if (args.size() >= 3)
+        {
+            try { Value = std::stod(args[2]); bHasValue = std::isfinite(Value); }
+            catch (...) {}
+        }
+
+        if (Sub.empty() || Sub == "toggle")
+            bVehicleBumps = !bVehicleBumps;
+        else if (Sub == "on")
+            bVehicleBumps = true;
+        else if (Sub == "off")
+            bVehicleBumps = false;
+        else if (Sub == "damage")
+            bVehicleBumpDamage = !bVehicleBumpDamage;
+        else if (Sub == "force" && bHasValue)
+            VehicleBumpForce = std::clamp(Value, 0.0, 20.0);
+        else if (Sub == "boat" && bHasValue)
+            VehicleBumpBoatUp = std::clamp(Value, 0.0, 50.0);
+        else if (Sub == "speed" && bHasValue)
+            VehicleBumpMinSpeedKmh = std::clamp(Value, 0.0, 200.0);
+        else if (Sub != "status")
+        {
+            _this->ClientMessage(FString(L"Usage: cheat bumps [on|off|damage|force <n>|boat <n>|speed <km/h>|status]"), FName(L"System"), 3.f);
+            return;
+        }
+
+        auto Status = std::wstring(L"Vehicle bumps ") + (bVehicleBumps ? L"ON" : L"OFF")
+            + L" | damage " + (bVehicleBumpDamage ? L"ON" : L"OFF")
+            + L" | force x" + std::format(L"{:.1f}", VehicleBumpForce)
+            + L" | boat up x" + std::format(L"{:.1f}", VehicleBumpBoatUp)
+            + L" | min speed " + std::format(L"{:.0f}", VehicleBumpMinSpeedKmh) + L" km/h";
+
+        _this->ClientMessage(FString(Status.c_str()), FName(L"System"), 3.f);
+    }
+    else if (command == "reboots" || command == "respawns")
+    {
+        // Reload: turn respawning off/on. Moves Reload's own "respawns disabled" cutoff to now (or restores it).
+        auto GameState = (AFortGameStateAthena*)UWorld::GetWorld()->GameState;
+        auto Manager = GameState ? (UFortGameStateComponent_BlastBerryManager*)GameState->GetComponentByClass(UFortGameStateComponent_BlastBerryManager::StaticClass()) : nullptr;
+
+        if (!Manager)
+            return _this->ClientMessage(FString(L"Reboots can only be changed in a Reload match."), FName(), 2.f);
+
+        // BlastBerry's functions aren't compiled into this project, so call them through ProcessEvent
+        static auto AreRespawnsActiveFn = UFortGameStateComponent_BlastBerryManager::StaticClass()->FindFunction("AreRespawnsActive");
+        static auto OnRepCutoffFn = UFortGameStateComponent_BlastBerryManager::StaticClass()->FindFunction("OnRep_ServerTimeForRespawnsDisabled");
+
+        static float SavedCutoff = -1.f;
+        float Now = GameState->GetServerWorldTimeSeconds();
+        bool bActive = Manager->ServerTimeForRespawnsDisabled > Now;
+
+        if (AreRespawnsActiveFn)
+        {
+            struct { bool ReturnValue; } Params{};
+            Manager->ProcessEvent(AreRespawnsActiveFn, &Params);
+            bActive = Params.ReturnValue;
+        }
+        auto Sub = args.size() >= 2 ? ToLower(args[1]) : std::string();
+
+        bool bTurnOff = Sub == "off" ? true : Sub == "on" ? false : bActive;
+
+        if (Sub == "status")
+            return _this->ClientMessage(FString(bActive ? L"Reboots are ON." : L"Reboots are OFF."), FName(), 2.f);
+
+        if (bTurnOff)
+        {
+            if (Manager->ServerTimeForRespawnsDisabled > Now)
+                SavedCutoff = Manager->ServerTimeForRespawnsDisabled;
+
+            Manager->ServerTimeForRespawnsDisabled = Now;
+        }
+        else
+            Manager->ServerTimeForRespawnsDisabled = SavedCutoff > Now ? SavedCutoff : Now + 600.f; // the original cutoff, or 10 more minutes
+
+        UNetPushModelHelpers::MarkPropertyDirty(Manager, FName(L"ServerTimeForRespawnsDisabled"));
+        if (OnRepCutoffFn)
+            Manager->ProcessEvent(OnRepCutoffFn, nullptr);
+        GameState->ForceNetUpdate();
+
+        _this->ClientMessage(FString(bTurnOff ? L"Reboots OFF: eliminated players won't respawn." : L"Reboots ON."), FName(), 2.f);
+    }
+    else if (command == "crowns")
+    {
+        bCrownEveryone = args.size() >= 2 ? ToLower(args[1]) != "off" : !bCrownEveryone;
+        _this->ClientMessage(FString(bCrownEveryone ? L"Everyone gets a crown after the bus (wins are Crowned Victory Royales)." : L"Crowns only from winning or picking them up."), FName(), 2.f);
+    }
+    else if (command == "gc")
+    {
+        // cheat gc            -> free memory now
+        // cheat gc <seconds>  -> how often it runs automatically (0 = never)
+        if (args.size() >= 2)
+        {
+            char* End = nullptr;
+            long Seconds = strtol(args[1].c_str(), &End, 10);
+
+            if (!End || *End != 0 || Seconds < 0)
+                return _this->ClientMessage(FString(L"Usage: cheat gc [seconds between collections, 0 = off]"), FName(), 1.f);
+
+            GarbageCollectionSeconds = (int)(std::min)(Seconds, 3600L);
+            NextGarbageCollection = 0;
+            _this->ClientMessage(FString(GarbageCollectionSeconds ? std::format(L"Memory cleanup every {} seconds.", GarbageCollectionSeconds).c_str() : L"Automatic memory cleanup off."), FName(), 2.f);
+            return;
+        }
+
+        CollectGarbageNow();
+        _this->ClientMessage(FString(L"Freeing unused memory now."), FName(), 2.f);
+    }
+    else if (command == "vehicles")
+    {
+        // lists every vehicle the game has (from any playlist), so you know what to summon
+        auto Filter = args.size() >= 2 ? ToLower(args[1]) : std::string();
+
+        std::vector<FVehicleEntry> Vehicles;
+        GetAllVehicleDefinitions(Vehicles);
+
+        int Shown = 0;
+        for (auto& Vehicle : Vehicles)
+        {
+            if (!Filter.empty() && ToLower(Vehicle.Name).find(Filter) == std::string::npos)
+                continue;
+
+            auto Path = UKismetSystemLibrary::Conv_SoftObjectReferenceToString(UKismetSystemLibrary::GetSoftObjectReferenceFromPrimaryAssetId(Vehicle.Id)).ToString();
+            printf("[Vehicles] %s  (%s)\n", Vehicle.Name.c_str(), Path.c_str());
+            Shown++;
+        }
+
+        _this->ClientMessage(FString(std::format(L"{} vehicle(s) listed in the console. Summon one with 'cheat summon <name>'.", Shown).c_str()), FName(), 3.f);
+    }
+    else if (command == "feature")
+    {
+        auto Sub = args.size() >= 2 ? args[1] : std::string("list");
+
+        if (ToLower(Sub) == "list")
+        {
+            std::vector<std::tuple<std::wstring, std::wstring, bool>> Plugins;
+            ListGameFeaturePlugins(Plugins);
+
+            int Active = 0;
+            for (auto& [Name, Url, bActive] : Plugins)
+            {
+                if (bActive)
+                    Active++;
+
+                printf("[Features] %s %ls\n", bActive ? "ACTIVE  " : "inactive", Name.c_str());
+            }
+
+            _this->ClientMessage(FString(std::format(L"{} plugins, {} active. Full list in the console.", Plugins.size(), Active).c_str()), FName(L"System"), 3.f);
+        }
+        else
+        {
+            std::wstring Name(Sub.begin(), Sub.end());
+            bool bFound = ActivateGameFeaturePlugin(Name);
+
+            if (bFound && std::find(ExtraGameFeaturePlugins.begin(), ExtraGameFeaturePlugins.end(), Name) == ExtraGameFeaturePlugins.end())
+                ExtraGameFeaturePlugins.push_back(Name); // keep it on in the next match too
+
+            _this->ClientMessage(FString(bFound ? (L"Activating plugin " + Name).c_str() : (L"No plugin named " + Name + L" (see 'cheat feature list').").c_str()), FName(L"System"), 3.f);
+        }
+    }
+    else if (command == "mapicons")
+    {
+        SetPlayerMapIconsEnabled(!bPlayerMapIcons);
+        _this->ClientMessage(FString(bPlayerMapIcons ? L"Player map icons ON." : L"Player map icons OFF."), FName(L"System"), 3.f);
+    }
+    else if (command == "permmark")
+    {
+        bPermanentMarks = !bPermanentMarks;
+        _this->ClientMessage(FString(bPermanentMarks ? L"Permanent marks ON." : L"Permanent marks OFF."), FName(L"System"), 3.f);
+    }
+    else if (command == "sends")
+    {
+        bProjectileReplacement = !bProjectileReplacement;
+        _this->ClientMessage(FString(bProjectileReplacement ? L"sends on." : L"sends off."), FName(L"System"), 3.f);
+    }
+    else if (command == "findproj")
+    {
+        TArray<AFortProjectileBase*> Projectiles;
+        GetAll<AFortProjectileBase>(Projectiles);
+
+        for (auto& Proj : Projectiles)
+        {
+            if (!Proj)
+                continue;
+
+            printf("[FindProj] class: %s | owner: %s\n",
+                UKismetSystemLibrary::GetPathName(Proj->Class).ToString().c_str(),
+                Proj->Owner ? UKismetSystemLibrary::GetPathName(Proj->Owner->Class).ToString().c_str() : "null");
+        }
+
+        Projectiles.Free();
+
+        // also dump the weapon your pawn is holding
+        auto Pawn = (AFortPlayerPawnAthena*)_this->Pawn;
+        if (Pawn && Pawn->CurrentWeapon)
+            printf("[FindProj] held weapon class: %s\n", UKismetSystemLibrary::GetPathName(Pawn->CurrentWeapon->Class).ToString().c_str());
+    }
+    else if (command == "findaura")
+    {
+        // TEMP: lists the Festival aura items this build knows about, and anything aura/siphon-named that's loaded.
+        int Total = 0;
+
+        for (auto TypeName : { L"SparksAura", L"SparksAuraItemDefinition", L"SparksAuras" })
+        {
+            FPrimaryAssetType Type{};
+            Type.Name = FName(TypeName);
+
+            TArray<FPrimaryAssetId> Ids;
+            UKismetSystemLibrary::GetPrimaryAssetIdList(Type, &Ids);
+
+            printf("[Aura] primary asset type '%ls': %d assets\n", TypeName, Ids.Num());
+
+            for (int32 i = 0; i < Ids.Num() && i < 40; i++)
+            {
+                auto Soft = UKismetSystemLibrary::GetSoftObjectReferenceFromPrimaryAssetId(Ids[i]);
+                printf("[Aura]   %s -> %s\n", Ids[i].PrimaryAssetName.ToString().c_str(), UKismetSystemLibrary::Conv_SoftObjectReferenceToString(Soft).ToString().c_str());
+                Total++;
+            }
+
+            Ids.Free();
+        }
+
+        for (int i = 0; i < UObject::GObjects->Num(); i++)
+        {
+            auto Object = UObject::GObjects->GetByIndex(i);
+
+            if (!Object || !Object->Class)
+                continue;
+
+            auto ClassName = Object->Class->GetName();
+
+            if (ClassName == "SparksAuraItemDefinition" && !Object->IsDefaultObject())
+            {
+                auto Sustain = (TSoftObjectPtr<UObject>*)((uint8*)Object + 0x4D0);
+                printf("[Aura] loaded aura %s sustain=%s\n", UKismetSystemLibrary::GetPathName(Object).ToString().c_str(), UKismetSystemLibrary::Conv_SoftObjectReferenceToString(*Sustain).ToString().c_str());
+                Total++;
+                continue;
+            }
+
+            auto Path = ToLower(UKismetSystemLibrary::GetPathName(Object).ToString());
+
+            if ((Path.find("siphon") != std::string::npos || Path.find("aura") != std::string::npos) && (Object->IsA(UClass::StaticClass()) || ClassName == "NiagaraSystem"))
+                printf("[Aura] asset (%s): %s\n", ClassName.c_str(), Path.c_str());
+        }
+
+        printf("[Aura] done, %d aura items\n", Total);
+        _this->ClientMessage(FString(L"Check the console for [Aura] lines."), FName(), 1.f);
+    }
+    else if (command == "findflare")
+    {
+        // Fire the flare gun first, then run this within a few seconds.
+        // 1) live actors whose path contains "flare"
+        TArray<AActor*> Actors;
+        GetAll<AActor>(Actors);
+
+        for (auto& Actor : Actors)
+        {
+            if (!Actor)
+                continue;
+
+            auto Path = UKismetSystemLibrary::GetPathName(Actor).ToString();
+            auto Lower = ToLower(Path);
+
+            if (Lower.find("flare") != std::string::npos)
+                printf("[FindFlare] actor: %s | class: %s\n", Path.c_str(), UKismetSystemLibrary::GetPathName(Actor->Class).ToString().c_str());
+        }
+
+        Actors.Free();
+
+        // 2) classes and item definitions with "flare" in the name
+        for (int i = 0; i < UObject::GObjects->Num(); i++)
+        {
+            auto Object = UObject::GObjects->GetByIndex(i);
+
+            if (!Object || !Object->Class)
+                continue;
+
+            auto Path = ToLower(UKismetSystemLibrary::GetPathName(Object).ToString());
+
+            if (Path.find("flare") != std::string::npos && (Object->IsA(UClass::StaticClass()) || Object->IsA(UFortItemDefinition::StaticClass())))
+                printf("[FindFlare] asset: %s\n", Path.c_str());
+        }
+
+        _this->ClientMessage(FString(L"Check the console for [FindFlare] lines."), FName(), 1.f);
+    }
     else if (command == "god")
     {
         if (!_this->Pawn)
@@ -863,70 +1852,243 @@ static void ServerCheat(AFortPlayerController* _this, FString Msg)
         _this->Pawn->bCanBeDamaged ^= 1;
         _this->ClientMessage(FString(L"Toggled god mode!"), FName(), 1.f);
     }
-    else if (command == "summon")
+    else if (command == "summon" || command == "spawn" || command == "spawnactor")
     {
-        if (args.size() < 2 || !_this->Pawn)
+        // ported from Magnesium: cheat summon <name/class/path> [X Y Z] [count] [s<size> | s<X,Y,Z>] [h<meters>] [hp<health>] [direction] [p<pitch>]
+        const wchar_t* Usage = L"Usage: cheat summon <name/class/path> [X Y Z] [count] [s<size> | s<X,Y,Z>] [h<meters>] [hp<health>] [N/E/S/W...] [p<pitch>]";
+
+        if (!_this->Pawn)
         {
-            _this->ClientMessage(FString(L"Usage: cheat summon <vehicle name>"), FName(L"System"), 5.f);
+            _this->ClientMessage(FString(L"No pawn found!"), FName(), 1.f);
             return;
         }
 
-        auto* Definition = ResolveVehicle(args[1]);
-        UClass* VehicleClass = Definition ? ResolveSoftClass(Definition->VehicleActorClass) : nullptr;
-        AFortAthenaVehicle* Vehicle = VehicleClass
-            ? SpawnActor<AFortAthenaVehicle>(VehicleClass, GetSpawnLocation(), _this->Pawn->K2_GetActorRotation(), _this->Pawn)
-            : nullptr;
-
-        if (Vehicle)
+        if (args.size() < 2)
         {
-            Vehicle->SetShouldDealDamage(true);
-            Vehicle->bDisableUpdateIngoredPawnsForDamage = false;
-            Vehicle->ForceNetUpdate();
+            _this->ClientMessage(FString(Usage), FName(), 1.f);
+            return;
         }
 
-        _this->ClientMessage(FString(Vehicle ? L"Vehicle spawned." : L"Vehicle definition/class was not found."), FName(L"System"), 5.f);
-    }
-    else if (command == "giveitem")
-    {
-        if (args.size() != 2 && args.size() != 3)
-            return;
+        auto Arg = args[1];
+        auto Lower = ToLower(Arg);
+        UClass* Class = nullptr;
 
-        std::wstring WideName(args[1].begin(), args[1].end());
-        auto ItemDefinition = FindObject<UFortItemDefinition>(WideName.c_str());
-
-        if (!ItemDefinition)
-        {
-            std::string Wanted = ToLower(args[1]);
-
-            for (int i = 0; i < UObject::GObjects->Num(); i++)
+        // 32.11 vehicles by name (car, taxi, truck, helicopter, boat...) through their vehicle definitions
+        auto VehicleClassFor = [&](const std::string& Name) -> UClass*
             {
-                auto Object = UObject::GObjects->GetByIndex(i);
+                auto* Definition = ResolveVehicle(Name);
+                return Definition ? ResolveSoftClass(Definition->VehicleActorClass) : nullptr;
+            };
 
-                if (!Object || !Object->Class || Object->IsDefaultObject() || !Object->IsA(UFortItemDefinition::StaticClass()))
-                    continue;
+        static const std::vector<std::string> DidyVehicleWords = { "car", "sportscar", "whiplash", "taxi", "lowrider", "truck", "bigrig",
+            "helicopter", "choppa", "hoagie", "boat", "motorboat", "plane", "biplane", "hoverboard", "driftboard" };
 
-                if (ToLower(Object->Name.ToString()) == Wanted)
+        if (std::find(DidyVehicleWords.begin(), DidyVehicleWords.end(), Lower) != DidyVehicleWords.end())
+            Class = VehicleClassFor(Lower);
+
+        if (!Class)
+            Class = FindLoadedClass(Arg);
+
+        if (!Class)
+        {
+            if (auto Alias = CheatObjectAliases.find(Lower); Alias != CheatObjectAliases.end())
+                Class = LoadClassPath(Alias->second);
+        }
+
+        if (!Class)
+            Class = VehicleClassFor(Lower);
+
+        // vehicles that aren't in this playlist (not loaded): find them in the full vehicle list and load them
+        if (!Class && Arg[0] != '/')
+            Class = LoadVehicleAnywhere(Arg);
+
+        if (!Class && Arg[0] == '/')
+            Class = LoadClassPath(Arg);
+
+        if (!Class)
+        {
+            _this->ClientMessage(FString(L"Failed to find class! Try passing it as a path or check your spelling"), FName(), 1.f);
+            return;
+        }
+
+        FVector Loc = GetSpawnLocation();
+        FRotator Rotation = _this->Pawn->K2_GetActorRotation();
+        Rotation.Pitch = 0;
+        Rotation.Roll = 0;
+
+        bool bHasLocation = false, bHasHealth = false;
+        int Count = 1;
+        float HeightMeters = 0.f, Health = 0.f;
+        FVector Scale(1, 1, 1);
+
+        static const std::map<std::string, float> DirectionToYaw = {
+            { "n", 0.f }, { "e", 90.f }, { "s", 180.f }, { "w", 270.f }, { "ne", 45.f }, { "se", 135.f }, { "sw", 225.f }, { "nw", 315.f } };
+
+        for (size_t i = 2; i < args.size(); i++)
+        {
+            auto Token = ToLower(args[i]);
+            float Value = 0.f;
+
+            if (auto Dir = DirectionToYaw.find(Token); Dir != DirectionToYaw.end())
+            {
+                Rotation.Yaw = Dir->second;
+                continue;
+            }
+
+            if (Token.size() > 2 && Token.starts_with("hp"))
+            {
+                if (!ParseCheatFloat(Token.substr(2), Health))
+                    return _this->ClientMessage(FString(L"Invalid summon health. Use hp1 for 1 health or hp100 for 100 health."), FName(), 1.f);
+
+                bHasHealth = true;
+                continue;
+            }
+
+            if (Token.size() > 1 && Token[0] == 'h')
+            {
+                if (!ParseCheatFloat(Token.substr(1), HeightMeters))
+                    return _this->ClientMessage(FString(L"Invalid summon height. Use h10 for 10 meters up."), FName(), 1.f);
+
+                continue;
+            }
+
+            if (Token.size() > 1 && Token[0] == 's')
+            {
+                auto Parts = Token.substr(1);
+                float X = 0, Y = 0, Z = 0;
+                auto C1 = Parts.find(','), C2 = C1 == std::string::npos ? std::string::npos : Parts.find(',', C1 + 1);
+
+                if (C1 == std::string::npos && ParseCheatFloat(Parts, X))
+                    Scale = FVector(X, X, X);
+                else if (C2 != std::string::npos && ParseCheatFloat(Parts.substr(0, C1), X) && ParseCheatFloat(Parts.substr(C1 + 1, C2 - C1 - 1), Y) && ParseCheatFloat(Parts.substr(C2 + 1), Z))
+                    Scale = FVector(X, Y, Z);
+                else
+                    return _this->ClientMessage(FString(L"Invalid summon size. Use s2 (or s1,1,5 per-axis)."), FName(), 1.f);
+
+                continue;
+            }
+
+            if ((Token[0] == 'p' || Token[0] == 'r') && Token.size() > 1 && ParseCheatFloat(Token.substr(1), Value))
+            {
+                Rotation.Pitch = Value;
+                continue;
+            }
+
+            float X = 0, Y = 0, Z = 0;
+            if (!bHasLocation && i + 2 < args.size() && ParseCheatFloat(args[i], X) && ParseCheatFloat(args[i + 1], Y) && ParseCheatFloat(args[i + 2], Z))
+            {
+                Loc = FVector(X, Y, Z);
+                bHasLocation = true;
+                i += 2;
+                continue;
+            }
+
+            char* End = nullptr;
+            long Parsed = strtol(Token.c_str(), &End, 10);
+            if (End && *End == 0)
+            {
+                Count = (int)Parsed;
+                continue;
+            }
+
+            return _this->ClientMessage(FString(L"Invalid summon argument. Use count, X Y Z, s2, h10, hp100, p45, or a compass direction."), FName(), 1.f);
+        }
+
+        if (Count < 1 || Count > 50)
+            return _this->ClientMessage(FString(L"Summon count must be between 1 and 50."), FName(), 1.f);
+
+        Loc.Z += HeightMeters * 100.f;
+
+        const bool bVehicle = Class->IsSubclassOf(AFortAthenaVehicle::StaticClass());
+        int Spawned = 0;
+
+        for (int i = 0; i < Count; i++)
+        {
+            auto Actor = SpawnActor<AActor>(Class, Loc, Rotation, bVehicle ? (AActor*)_this->Pawn : nullptr);
+            if (!Actor)
+                continue;
+
+            if (Scale.X != 1.f || Scale.Y != 1.f || Scale.Z != 1.f)
+                Actor->SetActorScale3D(Scale);
+
+            if (bVehicle)
+            {
+                auto Vehicle = (AFortAthenaVehicle*)Actor;
+                Vehicle->SetShouldDealDamage(true);
+                Vehicle->bDisableUpdateIngoredPawnsForDamage = false;
+
+                if (bHasHealth && Vehicle->HealthSet)
                 {
-                    ItemDefinition = (UFortItemDefinition*)Object;
-                    break;
+                    Vehicle->HealthSet->Health.CurrentValue = Health;
+                    Vehicle->HealthSet->Health.BaseValue = Health;
+                    Vehicle->OnRep_HealthSet();
+
+                    if (Health <= 0.f)
+                        Vehicle->DestroyVehicle();
                 }
             }
+            else if (bHasHealth)
+            {
+                if (Actor->IsA(AFortPawn::StaticClass()))
+                    ((AFortPawn*)Actor)->SetHealth(Health);
+                else if (Actor->IsA(ABuildingActor::StaticClass()))
+                    ((ABuildingActor*)Actor)->SetHealth(Health);
+            }
+
+            Actor->ForceNetUpdate();
+            Spawned++;
         }
+
+        _this->ClientMessage(FString(std::format(L"Spawned {} actor(s)! (s{},{},{} h{}m{})", Spawned, Scale.X, Scale.Y, Scale.Z, HeightMeters,
+            bHasHealth ? std::format(L" hp{}", Health) : std::wstring()).c_str()), FName(), 1.f);
+    }
+    else if (command == "giveitem" || command == "give")
+    {
+        // ported from Magnesium: cheat give <WID/path/shortcut> [count]
+        if (args.size() != 2 && args.size() != 3)
+        {
+            _this->ClientMessage(FString(L"Usage: cheat give <WID/path/shortcut> [Count]"), FName(), 1.f);
+            return;
+        }
+
+        auto ItemDefinition = FindItemForCheat(args[1]);
 
         if (!ItemDefinition)
+        {
+            _this->ClientMessage(FString(L"Failed to find item! Try passing it as a path or check your spelling"), FName(), 1.f);
             return;
+        }
 
-        int32 Count = 1;
+        int32 MaxStackSize = ItemDefinition->GetMaxStackSize(nullptr);
+
+        if (MaxStackSize <= 0 || MaxStackSize > 999999)
+            MaxStackSize = 999;
+
+        // default: a full stack (traps: 6), like Magnesium
+        int32 Count = ItemDefinition->IsA(UFortTrapItemDefinition::StaticClass()) ? 6 : MaxStackSize;
+
         if (args.size() == 3)
         {
-            Count = strtol(args[2].c_str(), nullptr, 10);
-            if (Count <= 0)
-                Count = 1;
+            char* End = nullptr;
+            long Parsed = strtol(args[2].c_str(), &End, 10);
+
+            if (!End || *End != 0 || Parsed < 1)
+            {
+                _this->ClientMessage(FString(L"Count must be a whole number of at least 1."), FName(), 1.f);
+                return;
+            }
+
+            Count = (int32)(std::min)(Parsed, 999999L);
         }
+
+        Count = (std::max)(1, (std::min)(Count, MaxStackSize));
 
         auto Pawn = _this->MyFortPawn;
         if (!Pawn)
+        {
+            _this->ClientMessage(FString(L"No pawn found!"), FName(), 1.f);
             return;
+        }
 
         FVector PawnLoc = Pawn->K2_GetActorLocation();
         FVector Forward = Pawn->GetActorForwardVector();
@@ -939,8 +2101,15 @@ static void ServerCheat(AFortPlayerController* _this, FString Msg)
             PawnLoc.Z + 50.f);
 
         auto Pickup = SpawnPickup(FinalLoc, ItemDefinition, Count, 0, EFortPickupSourceTypeFlag::Other, EFortPickupSpawnSource::Unset, Pawn);
-        if (Pickup)
-            Pawn->ServerHandlePickup(Pickup, Pickup->PickupLocationData.FlyTime, FVector(), true);
+
+        if (!Pickup)
+        {
+            _this->ClientMessage(FString(L"Failed to give item."), FName(), 1.f);
+            return;
+        }
+
+        Pawn->ServerHandlePickup(Pickup, Pickup->PickupLocationData.FlyTime, FVector(), true);
+        _this->ClientMessage(FString((L"Gave " + std::to_wstring(Count) + L" item(s)!").c_str()), FName(), 1.f);
     }
     else if (command == "launch")
     {
@@ -1067,6 +2236,50 @@ static void ServerCheat(AFortPlayerController* _this, FString Msg)
 
         _this->ClientMessage(FString(L"Teleported to waypoint!"), FName(), 1.f);
         }
+    else if (command == "flare")
+    {
+        if (!_this->Pawn || !_this->PlayerState)
+            return;
+
+        auto MyTeam = ((AFortPlayerStateAthena*)_this->PlayerState)->TeamIndex;
+        FVector MyLoc = _this->Pawn->K2_GetActorLocation();
+
+        TArray<AFortPlayerPawnAthena*> Pawns;
+        GetAll<AFortPlayerPawnAthena>(Pawns);
+
+        AFortPlayerPawnAthena* Nearest = nullptr;
+        double BestDist = 1e300;
+
+        for (auto& Pawn : Pawns)
+        {
+            if (!Pawn || Pawn == _this->Pawn || !Pawn->PlayerState || Pawn->GetHealth() <= 0.f)
+                continue;
+
+            auto PS = (AFortPlayerStateAthena*)Pawn->PlayerState;
+
+            if (PS->TeamIndex == MyTeam)
+                continue;
+
+            FVector P = Pawn->K2_GetActorLocation();
+            double Dx = P.X - MyLoc.X, Dy = P.Y - MyLoc.Y, Dz = P.Z - MyLoc.Z;
+            double Dist = Dx * Dx + Dy * Dy + Dz * Dz;
+
+            if (Dist < BestDist)
+            {
+                BestDist = Dist;
+                Nearest = Pawn;
+            }
+        }
+
+        Pawns.Free();
+
+        if (Nearest)
+        {
+            MarkActorWithFlare(Nearest, MyTeam);
+        }
+
+        _this->ClientMessage(FString(Nearest ? L"Marked nearest enemy." : L"No enemy found."), FName(L"System"), 5.f);
+        }
     else if (command == "tpbot")
     {
         auto GameMode = (AFortGameModeAthena*)UWorld::GetWorld()->AuthorityGameMode;
@@ -1121,6 +2334,274 @@ static void ServerCheat(AFortPlayerController* _this, FString Msg)
         StartAircraftPhase(GamePhaseLogic);
         _this->ClientMessage(FString(L"Started the aircraft phase."), FName(), 1.f);
         }
+    else
+    {
+        _this->ClientMessage(FString(L"Unknown command. Type 'cheat help' for the list."), FName(L"System"), 5.f);
+    }
+}
+static FIndicatedActorData FlareIndicatorData{};
+static bool bFlareIndicatorBuilt = false;
+
+static UObject* LoadAssetByPath(const wchar_t* Path)
+{
+    auto SoftPath = UKismetSystemLibrary::MakeSoftObjectPath(FString(Path));
+    auto Asset = UKismetSystemLibrary::LoadAsset_Blocking(UKismetSystemLibrary::Conv_SoftObjPathToSoftObjRef(SoftPath));
+
+    if (!Asset)
+        printf("[Load] failed to load %ls\n", Path);
+
+    return Asset;
+}
+
+// Same marker the shadow tracker (wid_waffletruck_pistol_tracking, group 'ReconGun') sends,
+// copied from its [MarkDump] so flares work without firing a tracker first.
+static FIndicatedActorData& GetFlareIndicatorData()
+{
+    static int32 ParticleIndex = -1, SoundIndex = -1;
+    auto Alive = [](UObject* Object, int32 Index) { return Object && Index >= 0 && UObject::GObjects->GetByIndex(Index) == Object; };
+
+    if (bFlareIndicatorBuilt)
+    {
+        // garbage collection may have freed the effect/sound since: load them again
+        auto& D = FlareIndicatorData;
+
+        if (!Alive((UObject*)D.ParticleSystemData.ParticleSystem, ParticleIndex))
+        {
+            D.ParticleSystemData.ParticleSystem = (UParticleSystem*)LoadAssetByPath(L"/Game/Athena/Items/Gameplay/Lotus/Scooter/FX/P_Lotus_Scooter_Flare.P_Lotus_Scooter_Flare");
+            ParticleIndex = D.ParticleSystemData.ParticleSystem ? ((UObject*)D.ParticleSystemData.ParticleSystem)->GetIndex() : -1;
+        }
+
+        if (!Alive((UObject*)D.Sound, SoundIndex))
+        {
+            D.Sound = (USoundBase*)LoadAssetByPath(L"/Game/Athena/Sounds/Weapons/WaffleTruck_Pistol_Tracking/WaffleTruck_Player_Indicated_Cue.WaffleTruck_Player_Indicated_Cue");
+            SoundIndex = D.Sound ? ((UObject*)D.Sound)->GetIndex() : -1;
+        }
+
+        return FlareIndicatorData;
+    }
+
+    bFlareIndicatorBuilt = true;
+
+    auto& D = FlareIndicatorData;
+    D.GroupIdentifier = FString(L"FlareMarker"); // own group so tracker group removals don't clear flare marks
+    D.duration = 20.f;
+    D.StepTime = 0.1f;
+    D.IndicatorOffset = FVector(0.f, 0.f, 90.f);
+    D.IndicatorDBNOOffset = FVector(0.f, 0.f, 30.f);
+    D.ShareActorWith = EShareActorWith::AllTeam;
+    D.ShareActorWithMask = 0;
+    D.DisplayTeamOverride = 255;
+
+    D.ScaleAndOpacityData.SmallSizeDistance = 7500.f;
+    D.ScaleAndOpacityData.LargestSizeDistance = 10.f;
+    D.ScaleAndOpacityData.SmallScale = 0.5f;
+    D.ScaleAndOpacityData.LargestScale = 0.8f;
+    D.ScaleAndOpacityData.FarAwayScale = 0.35f;
+    D.ScaleAndOpacityData.FarAwayOpacity = 1.f;
+    D.ScaleAndOpacityData.MaxScaleAndFadePercent = 0.1f;
+
+    D.ParticleSystemData.ParticleSystem = (UParticleSystem*)LoadAssetByPath(L"/Game/Athena/Items/Gameplay/Lotus/Scooter/FX/P_Lotus_Scooter_Flare.P_Lotus_Scooter_Flare");
+    D.ParticleSystemData.ParticleSystemActorParamName = FName(L"BoneSocketActor");
+    D.ParticleSystemData.ParticleSystemVectorParamName = FName(L"WorldOffset");
+    D.ParticleSystemData.ParticleSystemOffset = FVector(0.f, 0.f, 100.f);
+    D.ParticleSystemData.ParticleSystemDBNOOffset = FVector(0.f, 0.f, 0.f);
+
+    D.Sound = (USoundBase*)LoadAssetByPath(L"/Game/Athena/Sounds/Weapons/WaffleTruck_Pistol_Tracking/WaffleTruck_Player_Indicated_Cue.WaffleTruck_Player_Indicated_Cue");
+    ParticleIndex = D.ParticleSystemData.ParticleSystem ? ((UObject*)D.ParticleSystemData.ParticleSystem)->GetIndex() : -1;
+    SoundIndex = D.Sound ? ((UObject*)D.Sound)->GetIndex() : -1;
+    D.StateImageOverride = (EIndicatorStateImage)29;
+    D.StateIndexOverride = -1;
+    D.bClampToScreen = 1;
+    D.bHideStateImage = 0;
+    D.bOnlyDisplayWhenStencilingIsDisabled = 0;
+
+    return FlareIndicatorData;
+}
+
+void MarkActorWithFlare(AActor* Actor, uint8 OnlyTeam = 255)
+{
+    if (!Actor)
+        return;
+
+    auto& Data = GetFlareIndicatorData();
+
+    TArray<AFortPlayerControllerAthena*> Players;
+    GetAll<AFortPlayerControllerAthena>(Players);
+
+    for (auto& PC : Players)
+    {
+        if (!PC || !PC->PlayerState)
+            continue;
+
+        if (OnlyTeam != 255 && ((AFortPlayerStateAthena*)PC->PlayerState)->TeamIndex != OnlyTeam)
+            continue;
+
+        TArray<AActor*> Actors;
+        Actors.Add(Actor);
+
+        UFortIndicatedActorManagementLibrary::AddActorsToIndicatedList(PC, Actors, Data,
+            /*bAddAsUnique*/ true, /*bAllowOwningPlayer*/ false, /*bReplaceExistingEntry*/ true, /*bRefreshExistingEntry*/ true);
+
+        Actors.Free();
+    }
+
+    Players.Free();
+}
+// ---- Player map icons (ported from Magnesium's "Player Map Icons") ----
+// Gives every player/bot pawn a replicated FortMiniMapComponent with their character's portrait,
+// so they show up on the map and minimap. Toggle with 'cheat mapicons'.
+
+bool bPlayerMapIcons = true;
+static constexpr float PlayerMapIconViewableDistance = 500000.f;
+static std::unordered_map<AFortPlayerPawnAthena*, UFortMiniMapComponent*> PlayerMapIcons;
+static std::unordered_map<AFortPlayerPawnAthena*, int> PlayerMapIconFailures;
+static UWorld* PlayerMapIconWorld = nullptr;
+static ULONGLONG LastPlayerMapIconScan = 0;
+
+static UTexture2D* GetPlayerMapIconTexture(AFortPlayerPawnAthena* Pawn)
+{
+    UAthenaCharacterItemDefinition* Character = Pawn->CosmeticLoadout.Character;
+
+    if (!Character && Pawn->Controller && Pawn->Controller->IsA(AFortPlayerControllerAthena::StaticClass()))
+        Character = ((AFortPlayerControllerAthena*)Pawn->Controller)->CosmeticLoadoutPC.Character;
+
+    if (Character)
+    {
+        auto SoftImage = Character->GetSmallPreviewImage();
+
+        if (auto Texture = SoftImage.Get())
+            return Texture;
+
+        if (auto Loaded = UKismetSystemLibrary::LoadAsset_Blocking(*(TSoftObjectPtr<UObject>*)&SoftImage))
+            if (Loaded->IsA(UTexture2D::StaticClass()))
+                return (UTexture2D*)Loaded;
+    }
+
+    // same generic fallback portrait Magnesium uses
+    static UTexture2D* Fallback = nullptr;
+    static bool bTriedFallback = false;
+
+    if (!bTriedFallback)
+    {
+        bTriedFallback = true;
+        auto Loaded = LoadAssetByPath(L"/Game/UI/Foundation/Textures/Icons/Heroes/Athena/Soldier/T-Soldier-HID-001-Athena-Commando-F-L.T-Soldier-HID-001-Athena-Commando-F-L");
+        Fallback = Loaded && Loaded->IsA(UTexture2D::StaticClass()) ? (UTexture2D*)Loaded : nullptr;
+    }
+
+    return Fallback;
+}
+
+static void ApplyPlayerMapIconVisibility(UFortMiniMapComponent* Component, AFortPlayerPawnAthena* Pawn)
+{
+    Component->SetMiniMapIndicatorIsVisible(bPlayerMapIcons);
+    Component->SetMiniMapIndicatorIsVisibleOnMap(bPlayerMapIcons);
+    Component->SetMiniMapIndicatorIsVisibleOnMiniMap(bPlayerMapIcons);
+    Component->OnRep_MiniMapData();
+    Pawn->ForceNetUpdate();
+}
+
+static bool EnsurePlayerMapIcon(AFortPlayerPawnAthena* Pawn)
+{
+    auto Texture = GetPlayerMapIconTexture(Pawn);
+    if (!Texture)
+        return false;
+
+    auto Component = (UFortMiniMapComponent*)Pawn->GetComponentByClass(UFortMiniMapComponent::StaticClass());
+
+    if (!Component)
+    {
+        FTransform Transform{};
+        Transform.Rotation.W = 1.0;
+        Transform.Scale3D = FVector(1.0, 1.0, 1.0);
+
+        Component = (UFortMiniMapComponent*)Pawn->AddComponentByClass(UFortMiniMapComponent::StaticClass(), false, Transform, false);
+    }
+
+    if (!Component)
+        return false;
+
+    Component->SetIsReplicated(true);
+    Component->Activate(true);
+
+    FLinearColor White{};
+    White.R = White.G = White.B = White.A = 1.f;
+
+    Component->SetupMiniMapComponent(Texture, White, White, 0.f, 0.f);
+    Component->SetMiniMapIcon(Texture);
+    Component->SetMiniMapViewableDistance(PlayerMapIconViewableDistance);
+    ApplyPlayerMapIconVisibility(Component, Pawn);
+
+    PlayerMapIcons[Pawn] = Component;
+    return true;
+}
+
+void UpdatePlayerMapIcons()
+{
+    auto World = UWorld::GetWorld();
+
+    if (World != PlayerMapIconWorld)
+    {
+        PlayerMapIconWorld = World;
+        PlayerMapIcons.clear();
+        PlayerMapIconFailures.clear();
+    }
+
+    if (!World || !bPlayerMapIcons)
+        return;
+
+    auto Now = GetTickCount64();
+    if (Now - LastPlayerMapIconScan < 1000)
+        return;
+
+    LastPlayerMapIconScan = Now;
+
+    TArray<AFortPlayerPawnAthena*> Pawns;
+    GetAll<AFortPlayerPawnAthena>(Pawns);
+
+    int Configured = 0;
+
+    for (auto Pawn : Pawns)
+    {
+        if (!Pawn || Pawn->IsDefaultObject() || !Pawn->PlayerState)
+            continue;
+
+        auto It = PlayerMapIcons.find(Pawn);
+
+        // pawn already done (and it's still the same component, not a recycled pawn address)
+        if (It != PlayerMapIcons.end() && Pawn->GetComponentByClass(UFortMiniMapComponent::StaticClass()) == It->second)
+            continue;
+
+        auto& Failures = PlayerMapIconFailures[Pawn];
+        if (Failures >= 10)
+            continue;
+
+        if (!EnsurePlayerMapIcon(Pawn))
+            Failures++;
+
+        // spread the work out a bit
+        if (++Configured >= 8)
+            break;
+    }
+
+    Pawns.Free();
+}
+
+void SetPlayerMapIconsEnabled(bool bEnabled)
+{
+    bPlayerMapIcons = bEnabled;
+
+    TArray<AFortPlayerPawnAthena*> Pawns;
+    GetAll<AFortPlayerPawnAthena>(Pawns);
+
+    for (auto Pawn : Pawns)
+    {
+        auto It = Pawn ? PlayerMapIcons.find(Pawn) : PlayerMapIcons.end();
+
+        if (It != PlayerMapIcons.end() && Pawn->GetComponentByClass(UFortMiniMapComponent::StaticClass()) == It->second)
+            ApplyPlayerMapIconVisibility(It->second, Pawn);
+    }
+
+    Pawns.Free();
 }
 
 void AFortPlayerControllerAthena__PostLoad()

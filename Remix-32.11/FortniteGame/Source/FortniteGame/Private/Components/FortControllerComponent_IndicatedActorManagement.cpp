@@ -143,13 +143,16 @@ static void SetSoftActor(TSoftObjectPtr<AActor>& SoftActor, AActor* Actor)
 
 template <class TEntry, class TList, class TData>
 static void AddActorsToList(UFortControllerComponent_IndicatedActorManagement* Component, TList UFortControllerComponent_IndicatedActorManagement::*List, TArray<AActor*>& Actors, TData& Data, AFortPlayerStateAthena* MarkedBy,
-                            bool bAddAsUnique, bool bReplaceExistingEntry, bool bRefreshExistingEntry)
+                            bool bAddAsUnique, bool bReplaceExistingEntry, bool bRefreshExistingEntry, bool bShare = true)
 {
     TArray<AActor*> MarkableActors;
     GetMarkableActors(Component, Actors, MarkableActors);
 
     TArray<UFortControllerComponent_IndicatedActorManagement*> Components;
-    GetSharedComponents(Component, Data.ShareActorWith, Data.ShareActorWithMask, Components);
+    if (bShare)
+        GetSharedComponents(Component, Data.ShareActorWith, Data.ShareActorWithMask, Components);
+    else
+        Components.Add(Component);
 
     auto GameState = UWorld::GetWorld()->GameState;
     auto StartTime = GameState ? (float)GameState->GetServerWorldTimeSeconds() : 0.f;
@@ -232,14 +235,134 @@ static void AddActorsToList(UFortControllerComponent_IndicatedActorManagement* C
     Components.Free();
     MarkableActors.Free();
 }
+bool bPermanentMarks = false;
 
-void AddIndicatedActors(UFortControllerComponent_IndicatedActorManagement* Component, TArray<AActor*>& IndicatedActors, FIndicatedActorData& Data, bool bAddAsUnique, bool bReplaceExistingEntry, bool bRefreshExistingEntry)
+// Ported from Magnesium: the player controller that owns a marked pawn, if any.
+static AFortPlayerControllerAthena* GetActorPlayerController(AActor* Actor)
 {
-    AddActorsToList<FIndicatedActorInfoEntry>(Component, &UFortControllerComponent_IndicatedActorManagement::IndicatedActorList, IndicatedActors, Data, nullptr, bAddAsUnique, bReplaceExistingEntry, bRefreshExistingEntry);
+    if (!Actor || !Actor->IsA(APawn::StaticClass()))
+        return nullptr;
+
+    auto Controller = ((APawn*)Actor)->Controller;
+    return Controller && Controller->IsA(AFortPlayerControllerAthena::StaticClass()) ? (AFortPlayerControllerAthena*)Controller : nullptr;
+}
+
+void AddIndicatedActors(UFortControllerComponent_IndicatedActorManagement* Component, TArray<AActor*>& IndicatedActors, FIndicatedActorData& Data, bool bAddAsUnique, bool bReplaceExistingEntry, bool bRefreshExistingEntry, std::optional<bool> AllowOwningPlayer)
+{
+    if (bPermanentMarks)
+        Data.duration = 86400.f;
+
+    if (!AllowOwningPlayer.has_value())
+    {
+        AddActorsToList<FIndicatedActorInfoEntry>(Component, &UFortControllerComponent_IndicatedActorManagement::IndicatedActorList, IndicatedActors, Data, nullptr, bAddAsUnique, bReplaceExistingEntry, bRefreshExistingEntry);
+        return;
+    }
+
+    // Magnesium behaviour for bAllowOwningPlayer:
+    //  false -> never mark the instigator's own pawn
+    //  true  -> also add the mark to the marked player's own list so they see they're marked
+    auto InstigatorController = GetOwningPlayerController(Component);
+    auto InstigatorPawn = InstigatorController ? (AActor*)InstigatorController->Pawn : nullptr;
+
+    TArray<AActor*> Actors;
+    for (auto Actor : IndicatedActors)
+    {
+        if (Actor && (*AllowOwningPlayer || Actor != InstigatorPawn))
+            Actors.Add(Actor);
+    }
+
+    if (Actors.Num() > 0)
+        AddActorsToList<FIndicatedActorInfoEntry>(Component, &UFortControllerComponent_IndicatedActorManagement::IndicatedActorList, Actors, Data, nullptr, bAddAsUnique, bReplaceExistingEntry, bRefreshExistingEntry);
+
+    if (*AllowOwningPlayer)
+    {
+        for (auto Actor : Actors)
+        {
+            auto OwningController = GetActorPlayerController(Actor);
+            if (!OwningController || OwningController == InstigatorController)
+                continue;
+
+            auto OwningComponent = GetIndicatedActorManagement(OwningController);
+            if (!OwningComponent)
+                continue;
+
+            TArray<AActor*> Single;
+            Single.Add(Actor);
+            AddActorsToList<FIndicatedActorInfoEntry>(OwningComponent, &UFortControllerComponent_IndicatedActorManagement::IndicatedActorList, Single, Data, nullptr, bAddAsUnique, bReplaceExistingEntry, bRefreshExistingEntry, /*bShare*/ false);
+            Single.Free();
+        }
+    }
+
+    Actors.Free();
+}
+
+// Ported from Magnesium: remove entries by actor (Actor != nullptr) or by group identifier.
+template <class TList>
+static void RemoveFromList(UFortControllerComponent_IndicatedActorManagement* Component, TList UFortControllerComponent_IndicatedActorManagement::*List, AActor* Actor, const std::string& GroupIdentifier, bool bIncludeSquad)
+{
+    if (!Component)
+        return;
+
+    TArray<UFortControllerComponent_IndicatedActorManagement*> Components;
+    GetSharedComponents(Component, bIncludeSquad ? EShareActorWith::SquadOnTeam : EShareActorWith::None, 0, Components);
+
+    for (auto SharedComponent : Components)
+    {
+        auto& ActorList = SharedComponent->*List;
+        auto& Entries = ActorList.Entries;
+        bool bChanged = false;
+
+        for (int32 i = Entries.Num() - 1; i >= 0; i--)
+        {
+            auto& Entry = Entries[i];
+            bool bMatches = Actor ? Entry.Actor.WeakPtr.Get() == Actor : Entry.Data.GroupIdentifier.ToString() == GroupIdentifier;
+
+            if (!bMatches)
+                continue;
+
+            FreeData(Entry.Data);
+            Entries.Remove(i);
+            bChanged = true;
+        }
+
+        if (!bChanged)
+            continue;
+
+        ActorList.MarkArrayDirty();
+
+        if (auto Owner = SharedComponent->GetOwner())
+            Owner->ForceNetUpdate();
+    }
+
+    Components.Free();
+}
+
+void RemoveIndicatedActor(UFortControllerComponent_IndicatedActorManagement* Component, AActor* Actor, bool bIncludeSquad)
+{
+    if (Actor)
+        RemoveFromList(Component, &UFortControllerComponent_IndicatedActorManagement::IndicatedActorList, Actor, std::string(), bIncludeSquad);
+}
+
+void RemoveStenciledActor(UFortControllerComponent_IndicatedActorManagement* Component, AActor* Actor, bool bIncludeSquad)
+{
+    if (Actor)
+        RemoveFromList(Component, &UFortControllerComponent_IndicatedActorManagement::StenciledActorList, Actor, std::string(), bIncludeSquad);
+}
+
+void RemoveIndicatedGroup(UFortControllerComponent_IndicatedActorManagement* Component, const FString& GroupIdentifier, bool bIncludeSquad)
+{
+    RemoveFromList(Component, &UFortControllerComponent_IndicatedActorManagement::IndicatedActorList, nullptr, GroupIdentifier.ToString(), bIncludeSquad);
+}
+
+void RemoveStenciledGroup(UFortControllerComponent_IndicatedActorManagement* Component, const FString& GroupIdentifier, bool bIncludeSquad)
+{
+    RemoveFromList(Component, &UFortControllerComponent_IndicatedActorManagement::StenciledActorList, nullptr, GroupIdentifier.ToString(), bIncludeSquad);
 }
 
 void AddStenciledActors(UFortControllerComponent_IndicatedActorManagement* Component, TArray<AActor*>& StenciledActors, FStenciledActorData& Data, bool bAddAsUnique, bool bReplaceExistingEntry, bool bRefreshExistingEntry)
 {
+    if (bPermanentMarks)
+        Data.duration = 86400.f;
     auto MarkedBy = GetOwningPlayerState(Component);
 
     Data.FriendlyStencilIndex = GetStencilIndex(Data.FriendlyStencilName);

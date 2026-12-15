@@ -1,4 +1,5 @@
 #include "pch.h"
+#include "FortniteGame/Plugins/GameFeatures/VictoryCrownsGameplay/Source/VictoryCrownsRuntime/Public/FortControllerComponent_VictoryCrowns.h"
 #include "Shared.h"
 #include "Config.h"
 #include "FortniteGame/Source/FortniteGame/Public/Athena/FortGameModeAthena.h"
@@ -14,6 +15,7 @@
 #include "FortniteGame/Source/FortniteGame/Public/FortKismetLibrary.h"
 #include "FortniteGame/Source/FortniteGame/Public/Quests/FortQuestManager.h"
 #include "ProcessEventHook.h"
+#include "FortniteGame/Source/FortniteGame/Public/Items/FortPickup.h"
 
 INIT_MODULE(AFortGameModeAthena);
 INIT_POSTLOAD(AFortGameModeAthena);
@@ -272,6 +274,72 @@ static bool IsGameFeaturePluginActive(const std::wstring& PluginName)
     return false;
 }
 
+static std::wstring ToLowerW(std::wstring S)
+{
+    std::transform(S.begin(), S.end(), S.begin(), [](wchar_t c) { return (wchar_t)towlower(c); });
+    return S;
+}
+
+// Every game-feature plugin the engine knows about: (name, url, active).
+void ListGameFeaturePlugins(std::vector<std::tuple<std::wstring, std::wstring, bool>>& Out)
+{
+    static auto GetGameFeatureDataForActivePlugin = (UGameFeatureData* (*)(UGameFeaturePluginStateMachine*))(ImageBase + 0x1862848);
+    auto Subsystem = (UGameFeaturesSubsystem*)USubsystemBlueprintLibrary::GetEngineSubsystem(UGameFeaturesSubsystem::StaticClass());
+
+    if (!Subsystem)
+        return;
+
+    for (auto& Pair : Subsystem->GameFeaturePluginStateMachines)
+    {
+        auto Url = Pair.Key().ToWString();
+        auto Slash = Url.find_last_of(L'/');
+        auto Name = Url.substr(Slash == std::wstring::npos ? 0 : Slash + 1);
+
+        if (Name.ends_with(L".uplugin"))
+            Name.resize(Name.size() - 8);
+
+        Out.emplace_back(Name, Url, Pair.Value() && GetGameFeatureDataForActivePlugin(Pair.Value()));
+    }
+}
+
+// Switches a game-feature plugin on by name (or full url). Returns false if the engine doesn't know the plugin.
+bool ActivateGameFeaturePlugin(const std::wstring& NameOrUrl)
+{
+    static auto ChangeGameFeatureTargetState = (void (*)(UGameFeaturesSubsystem*, const FString&, EGameFeatureTargetState, const void*))(ImageBase + 0x23F5F80);
+    auto Subsystem = (UGameFeaturesSubsystem*)USubsystemBlueprintLibrary::GetEngineSubsystem(UGameFeaturesSubsystem::StaticClass());
+
+    if (!Subsystem)
+        return false;
+
+    std::vector<std::tuple<std::wstring, std::wstring, bool>> Plugins;
+    ListGameFeaturePlugins(Plugins);
+
+    auto Wanted = ToLowerW(NameOrUrl);
+    std::wstring Url;
+
+    for (auto& [Name, PluginUrl, bActive] : Plugins)
+    {
+        if (ToLowerW(Name) == Wanted || ToLowerW(PluginUrl) == Wanted)
+        {
+            if (bActive)
+                return true;
+
+            Url = PluginUrl;
+            break;
+        }
+    }
+
+    if (Url.empty())
+        return false;
+
+    auto PluginURL = FString(Url.c_str());
+    uint8 CompleteDelegate[0x10]{};
+
+    ChangeGameFeatureTargetState(Subsystem, PluginURL, EGameFeatureTargetState::Active, CompleteDelegate);
+    PluginURL.Free();
+    return true;
+}
+
 static UFortPlaylistAthena* FindPlaylist()
 {
     if (auto Found = FindObject<UFortPlaylistAthena>(Playlist.c_str()))
@@ -351,10 +419,22 @@ static void ReadyToStartMatch(UObject* Context, FFrame& Stack, bool* Ret)
 
         if (Playlist)
         {
-            Playlist->GarbageCollectionFrequency = 9999999999999999.f;
-            GameMode->PlaylistHotfixOriginalGCFrequency = 9999999999999999.f;
-            GameMode->bDisableGCOnServerDuringMatch = true;
-            GameMode->bPlaylistHotfixChangedGCDisabling = true;
+            // garbage collection: off for the match only if GarbageCollectionSeconds is 0 (it used to always be off,
+            // so nothing destroyed was ever freed). The timed collection itself runs from TickGarbageCollection().
+            if (GarbageCollectionSeconds > 0)
+            {
+                Playlist->GarbageCollectionFrequency = (float)GarbageCollectionSeconds;
+                GameMode->PlaylistHotfixOriginalGCFrequency = (float)GarbageCollectionSeconds;
+                GameMode->bDisableGCOnServerDuringMatch = false;
+                GameMode->bPlaylistHotfixChangedGCDisabling = false;
+            }
+            else
+            {
+                Playlist->GarbageCollectionFrequency = 9999999999999999.f;
+                GameMode->PlaylistHotfixOriginalGCFrequency = 9999999999999999.f;
+                GameMode->bDisableGCOnServerDuringMatch = true;
+                GameMode->bPlaylistHotfixChangedGCDisabling = true;
+            }
 
             bForceRespawns = bForceRespawns && Playlist->RespawnType == EAthenaRespawnType::None;
 
@@ -441,6 +521,17 @@ static void ReadyToStartMatch(UObject* Context, FFrame& Stack, bool* Ret)
                     ChangeGameFeatureTargetState((UGameFeaturesSubsystem*)USubsystemBlueprintLibrary::GetEngineSubsystem(UGameFeaturesSubsystem::StaticClass()), PluginURL, EGameFeatureTargetState::Active, CompleteDelegate);
                     PluginURL.Free();
                 }
+            }
+
+            // items from these plugins (e.g. the mini crash pad) then work in every playlist
+            for (auto& Plugin : ExtraGameFeaturePlugins)
+            {
+                if (IsGameFeaturePluginActive(Plugin))
+                    printf("[Features] %ls was already on from the playlist (players' games have it too)\n", Plugin.c_str());
+                else if (ActivateGameFeaturePlugin(Plugin))
+                    printf("[Features] turned on %ls (server only: players' games don't turn it on)\n", Plugin.c_str());
+                else
+                    printf("[Features] plugin '%ls' not found\n", Plugin.c_str());
             }
         }
         else
@@ -1032,6 +1123,9 @@ static void OnPawnDeathNoRespawn(AFortGameModeAthena* GameMode, AFortPlayerPawnA
     auto KillerPawn = (AFortPlayerPawnAthena*)DeathReport.KillerPawn.Get();
     auto KillerWeapon = GetKillerWeapon(DeathReport.DamageCauser.Get());
     auto DeathCause = PlayerState->DeathInfo.DeathCause;
+
+    // crown wins: if this ends the match, set the crown / Crowned Victory Royale state first (Magnesium)
+    PrepareCrownWinBeforeFinalElimination(GameMode, PlayerState);
 
     RemoveFromAlivePlayers(GameMode, PlayerController, KillerPlayerState == PlayerState ? nullptr : KillerPlayerState, KillerPawn, KillerWeapon, DeathCause, 0);
 

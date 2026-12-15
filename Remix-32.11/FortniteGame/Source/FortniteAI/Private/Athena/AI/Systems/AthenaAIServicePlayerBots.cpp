@@ -1,4 +1,5 @@
 #include "pch.h"
+#include "SDK/SDK/FortniteAIServer_classes.hpp"
 #include "Shared.h"
 #include "Config.h"
 #include "FortniteGame/Source/FortniteAI/Public/Athena/AI/Systems/AthenaAIServicePlayerBots.h"
@@ -27,7 +28,7 @@ static const std::unordered_map<std::string, std::vector<const wchar_t*>> Phoebe
     L"PeniclFUcker80", L"Yuno Miles", L"Osamason", L"Nettspend", L"Usb Stick", L"Meth laced cart", L"Cyan Centapede", L"Spongebob", L"Patrick", L"Osamason",
     L"IsrealiteLabrom", L"Che", L"SmittenKitten66", L"HunkyDory", L"Slayr", L"Wifiskeleton", L"Overtonight", L"uh idk", L"KroniKLOL", L"Pink pantheress",
     L"bedabedobee", L"Da1tonn Duffus", L"Downloaded Car", L"the juice wrld shadow people", L"apple", L"BaXxShotty", L"BreedFN.", L"Pinging64", L"Warpzy", L"Racerise",
-    L"landon huff", L"AntiMacro", L"phonk", L"DildoFather4", L"GAGETHERAGE6", L"Duffinator", L"fivetyfivecali", L"Huncho", L"capcut premium", L"didy road"
+    L"landon huff", L"AntiMacro", L"phonk", L"DildoFather4", L"GAGETHERAGE6", L"Duffinator", L"fivetyfivecali", L"Huncho", L"capcut premium", L"didy road", L"BrandonLandonReed", L"2boxUser6251", L"IsiahHuffify22", L"Chief Queef", L"LilWyfi2013", L"116 Edison Drive", L"LilTeeqosDox", L"HugeYams54", L"PayGornFan853", L"laced carts", L"kies", L"kye1338", L"1stGradersAss", L"Carlos39343xx", L"IceSpiceQueefParticles", L"mfdexy", L"Summrs Archive", L"HitlerWasMyInspiration873419"
 } },
     { "PhoebeNames_EU", {
         L"0PingSting", L"12Siblings12", L"2xPump4Life", L"_BigBainPlayz_", L"-=Fr0stDevil=-", L"1eyedInvent0r", L"360walkaway", L"42Wow47", L"2sweaty23", L"0mn1v0r378",
@@ -509,6 +510,42 @@ static void SetCurve(FScalableFloat& ScalableFloat, UCurveTable* CurveTable, con
     *(void**)(uint64(&ScalableFloat) + 0x20) = nullptr;
 }
 
+// A scalable float that's always Value (no curve behind it).
+static void SetFixed(FScalableFloat& ScalableFloat, float Value)
+{
+    ScalableFloat.Value = Value;
+    *(int32*)(uint64(&ScalableFloat) + 0x4) = -1;
+    ScalableFloat.Curve.CurveTable = nullptr;
+    ScalableFloat.Curve.RowName = FName();
+    *(void**)(uint64(&ScalableFloat) + 0x20) = nullptr;
+}
+
+// Bots never ride ziplines: zero the zipline chance on every zipline evaluator (templates included, so new bots
+// get it too). Called every few seconds from the player tick.
+void DisableBotZiplines()
+{
+    static ULONGLONG NextScan = 0;
+    auto Now = GetTickCount64();
+
+    if (Now < NextScan)
+        return;
+
+    NextScan = Now + 5000;
+
+    for (int i = 0; i < UObject::GObjects->Num(); i++)
+    {
+        auto Object = UObject::GObjects->GetByIndex(i);
+
+        if (!Object || !Object->Class || !Object->IsA(UFortAthenaAIBotEvaluator_Zipline::StaticClass()))
+            continue;
+
+        auto Evaluator = (UFortAthenaAIBotEvaluator_Zipline*)Object;
+
+        if (Evaluator->ProbabilityToUseZipline.Value != 0.f || Evaluator->ProbabilityToUseZipline.Curve.CurveTable)
+            SetFixed(Evaluator->ProbabilityToUseZipline, 0.f);
+    }
+}
+
 static void SetSoftObject(FSoftObjectPtr& SoftObject, const std::wstring& Path)
 {
     auto Separator = Path.find(L'.');
@@ -567,8 +604,9 @@ static void OnPlaylistLoaded(UAthenaAIServicePlayerBots* Service)
     SetCurve(Service->ThankBusDriverMaxTime, ManagerData, L"Phoebe.ThankBusDriverMaxTime");
     SetCurve(Service->MaxNumberOfBotsToSpawnAroundPlayer, ManagerData, L"Phoebe.MaxBotsSpawnAroundPlayer");
     SetCurve(Service->BotsUniqueIDUseValidAccountID, ManagerData, L"Phoebe.BotsUniqueIDUseValidAccountID");
-    SetCurve(Service->ZiplineOctreeRadius, ManagerData, L"Phoebe.AIService.ZiplineOctreeRadius");
-    SetCurve(Service->UseZiplines, ManagerData, L"Phoebe.AIService.UseZiplines");
+    // bots don't use ziplines
+    SetFixed(Service->ZiplineOctreeRadius, 0.f);
+    SetFixed(Service->UseZiplines, 0.f);
     SetCurve(Service->MaxAnonymousBotCount, ManagerData, L"Phoebe.AIService.MaxAnonymousBotCount");
     SetCurve(Service->ShowSeasonLevelProbability, ManagerData, L"Phoebe.AIService.ShowSeasonLevelProbability");
     SetCurve(Service->SpectateOthersOnDeath, ManagerData, L"Phoebe.AIService.SpectateOthersOnDeath");
@@ -656,6 +694,13 @@ static void CalculateSpawnAmountAndSkill(UAthenaAIServicePlayerBots* Service)
                     AmountToSpawn = MaxSpawnAmount;
             }
         }
+    }
+
+    // debugging: cap the bot count in Battle Royale (Config.h: DebugMaxBotsBR)
+    if (!bReload && DebugMaxBotsBR >= 0 && AmountToSpawn > DebugMaxBotsBR)
+    {
+        printf("[Bots] limiting BR bots to %d (was %d)\n", DebugMaxBotsBR, AmountToSpawn);
+        AmountToSpawn = DebugMaxBotsBR;
     }
 
     TotalAmountToSpawn = 0;

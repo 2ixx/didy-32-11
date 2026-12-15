@@ -1,6 +1,7 @@
 #include "pch.h"
 #include "Shared.h"
 #include "Config.h"
+#include "FortniteGame/Plugins/GameFeatures/VictoryCrownsGameplay/Source/VictoryCrownsRuntime/Public/FortControllerComponent_VictoryCrowns.h"
 #include "FortniteGame/Source/FortniteAI/Public/AI/FortAthenaAIBotController.h"
 #include "Engine/Source/Runtime/Engine/Public/TimerManager.h"
 #include "FortniteGame/Source/FortniteGame/Public/Athena/FortPlayerControllerAthena.h"
@@ -343,6 +344,10 @@ static void OnPossesedPawnDied(AFortAthenaAIBotController* Controller, AFortPawn
     auto KillerPawn = InstigatedBy && InstigatedBy->Pawn && InstigatedBy->Pawn->IsA(AFortPawn::StaticClass()) ? (AFortPlayerPawnAthena*)InstigatedBy->Pawn : nullptr;
 
     auto bWasAlive = GameMode && GameMode->IsA(AFortGameModeAthena::StaticClass()) && GameMode->AliveBots.Contains(Controller);
+
+    // crown wins: if this bot is the last enemy, set the crown / Crowned Victory Royale state before the game ends the match
+    if (bWasAlive)
+        PrepareCrownWinBeforeFinalElimination(GameMode, PlayerState);
 
     OnPossesedPawnDiedOG(Controller, Pawn, Damage, InstigatedBy, DamageCauser);
 
