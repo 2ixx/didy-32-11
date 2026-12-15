@@ -10,7 +10,6 @@ void Main()
     freopen_s(&Stream, "CONOUT$", "w", stdout);
     freopen_s(&Stream, "CONOUT$", "w+", stderr);
     freopen_s(&Stream, "CONIN$", "r", stdin);
-    printf("[DEBUG] Main() started\n");
     fflush(stdout);
 
     // Ask which mode to run. Nothing is set up (no hooks, no map) until this is answered.

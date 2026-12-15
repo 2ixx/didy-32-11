@@ -1,0 +1,48 @@
+[15:22:33] settings: aura Ember, 5.0 seconds, hide siphon effect 1, everyone 1, winning kill only 1, hide own map icon 1
+[15:22:33] FestivalAuras loaded
+[15:22:33] ProcessEvent hook installed (game thread 19904)
+[15:22:33] watching for siphon kills (found: cue added 1, cue executed 1, effect 1)
+[15:22:33] loaded aura 'Ember': start yes, sustain yes, stop yes
+[15:22:52] hid your own map icon (PlayerPawn_Athena_C_2147482644)
+[15:22:59] F6: aura is now BoomBox
+[15:22:59] loaded aura 'BoomBox': start yes, sustain yes, stop yes
+[15:22:59] F6: BoomBox aura on PlayerPawn_Athena_C_2147482644 for 5.0s
+[15:22:59] F6: aura is now Borealis
+[15:22:59] loaded aura 'Borealis': start yes, sustain yes, stop yes
+[15:22:59] F6: Borealis aura on PlayerPawn_Athena_C_2147482644 for 5.0s
+[15:22:59] F6: aura is now Bubbles
+[15:22:59] loaded aura 'Bubbles': start yes, sustain yes, stop yes
+[15:22:59] F6: Bubbles aura on PlayerPawn_Athena_C_2147482644 for 5.0s
+[15:22:59] F6: aura is now Comic
+[15:22:59] loaded aura 'Comic': start yes, sustain yes, stop yes
+[15:22:59] F6: Comic aura on PlayerPawn_Athena_C_2147482644 for 5.0s
+[15:23:00] F6: aura is now Confetti
+[15:23:00] loaded aura 'Confetti': start yes, sustain yes, stop yes
+[15:23:00] F6: Confetti aura on PlayerPawn_Athena_C_2147482644 for 5.0s
+[15:23:00] F6: aura is now Constellation
+[15:23:00] loaded aura 'Constellation': start yes, sustain yes, stop yes
+[15:23:00] F6: Constellation aura on PlayerPawn_Athena_C_2147482644 for 5.0s
+[15:23:01] F6: aura is now Cyber
+[15:23:01] loaded aura 'Cyber': start yes, sustain yes, stop yes
+[15:23:01] F6: Cyber aura on PlayerPawn_Athena_C_2147482644 for 5.0s
+[15:23:01] F6: aura is now DarkFlame
+[15:23:01] loaded aura 'DarkFlame': start yes, sustain yes, stop yes
+[15:23:01] F6: DarkFlame aura on PlayerPawn_Athena_C_2147482644 for 5.0s
+[15:23:02] F6: aura is now Default
+[15:23:02] loaded aura 'Default': start yes, sustain yes, stop yes
+[15:23:02] F6: Default aura on PlayerPawn_Athena_C_2147482644 for 5.0s
+[15:23:02] F6: aura is now DiamondDust
+[15:23:02] loaded aura 'DiamondDust': start yes, sustain yes, stop yes
+[15:23:02] F6: DiamondDust aura on PlayerPawn_Athena_C_2147482644 for 5.0s
+[15:23:02] F6: aura is now Electric
+[15:23:02] loaded aura 'Electric': start yes, sustain yes, stop yes
+[15:23:02] F6: Electric aura on PlayerPawn_Athena_C_2147482644 for 5.0s
+[15:23:03] F6: aura is now FallLeaves
+[15:23:03] loaded aura 'FallLeaves': start yes, sustain yes, stop yes
+[15:23:03] F6: FallLeaves aura on PlayerPawn_Athena_C_2147482644 for 5.0s
+[15:23:21] hid your own map icon (PlayerPawn_Athena_C_2147482643)
+[15:35:43] the game was won, but not by a siphon kill just before it; no aura
+[15:35:43] winning kill (the siphon came 0ms after the win): FallLeaves aura on PlayerPawn_Athena_C_2147482643 for 5.0s
+[15:41:59] hid your own map icon (PlayerPawn_Athena_C_2147482640)
+[15:42:14] hid your own map icon (PlayerPawn_Athena_C_2147482639)
+[16:12:20] hid your own map icon (PlayerPawn_Athena_C_2147482645)

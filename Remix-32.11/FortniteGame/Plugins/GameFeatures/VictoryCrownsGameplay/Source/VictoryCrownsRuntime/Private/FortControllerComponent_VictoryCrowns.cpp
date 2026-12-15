@@ -3,6 +3,7 @@
 #include "FortniteGame/Plugins/GameFeatures/VictoryCrownsGameplay/Source/VictoryCrownsRuntime/Public/FortControllerComponent_VictoryCrowns.h"
 #include "Engine/Source/Runtime/Engine/Public/TimerManager.h"
 #include "FortniteGame/Source/FortniteGame/Public/Items/FortInventory.h"
+#include "FortniteGame/Source/FortniteGame/Public/Items/FortPickup.h"
 #include "FortniteGame/Source/FortniteGame/Public/Quests/FortQuestManager.h"
 #include "SDK/SDK/VictoryCrownsAmbienceRuntime_structs.hpp"
 #include "Config.h"
@@ -244,7 +245,6 @@ static UFortPlayerStateComponent_VictoryCrowns* GetReplicatedPlayerStateCrownCom
 
     if (!Component->bReplicates)
     {
-        printf("[VictoryCrown] PlayerState crown component on %s wasn't replicating; turning it on\n", PlayerState->GetPlayerName().ToString().c_str());
         Component->SetIsReplicated(true);
     }
 
@@ -285,7 +285,6 @@ static void RegisterCrownBearer(AFortPlayerControllerAthena* PlayerController, U
 
     if (!GameStateComponent)
     {
-        printf("[VictoryCrown] (%s) no GameState crown component: the crown plugin isn't running in this match\n", Why);
         return;
     }
 
@@ -297,9 +296,6 @@ static void RegisterCrownBearer(AFortPlayerControllerAthena* PlayerController, U
         MarkCrownPropertyDirty(GameStateComponent, L"CrownBearerPlayerStates");
         GameState->ForceNetUpdate();
     }
-
-    printf("[VictoryCrown] (%s) %s: crown item %s, bearer %d -> %d, bearers in match %d\n", Why, PlayerState->GetPlayerName().ToString().c_str(),
-        CrownItem ? "yes" : "NO", bWasBearer, GameStateComponent->IsCrownBearer(PlayerState), GameStateComponent->CrownBearerPlayerStates.Num());
 }
 
 // Per match: who held a crown right before the final elimination (Magnesium's pre-death snapshot), and who has
@@ -377,7 +373,6 @@ void PrepareCrownWinBeforeFinalElimination(AFortGameModeAthena* GameMode, AFortP
         if (PlayerState && PlayerState->IsA(AFortPlayerStateAthena::StaticClass()) && !PlayerState->bIsABot && PlayerState->TeamIndex == WinningTeam &&
             PlayerState->Owner && PlayerState->Owner->IsA(AFortPlayerControllerAthena::StaticClass()))
         {
-            printf("[VictoryCrown] final elimination: team %d is about to win\n", (int)WinningTeam);
             AwardVictoryCrownWin((AFortPlayerControllerAthena*)PlayerState->Owner);
             return;
         }
@@ -439,8 +434,6 @@ static void SendCrownedWinScreen(AFortPlayerControllerAthena* Controller)
 
     APawn* Pawn = Win.Pawn && UObject::GObjects->GetByIndex(Win.PawnIndex) == (UObject*)Win.Pawn ? Win.Pawn : (APawn*)Controller->MyFortPawn;
 
-    printf("[VictoryCrown] sending the crowned win screen\n");
-
     bSendingCrownedWin = true;
     Controller->PlayWinEffects(Pawn, Win.Weapon, Win.DeathCause, false, ERoundVictoryAnimation::Default);
     Controller->ClientNotifyWon(Pawn, Win.Weapon, Win.DeathCause);
@@ -494,8 +487,6 @@ static bool WinRpcFilter(void* ObjectPtr, void* FunctionPtr, void* Params)
         }
     }
 
-    printf("[VictoryCrown] blocked early %s (crowned win screen follows)\n", Function->Name.ToString().c_str());
-
     if (!WinReplayTimers.contains(Index) && Object->IsA(AFortPlayerControllerAthena::StaticClass()))
     {
         WinReplayTimers[Index] = 0;
@@ -541,7 +532,6 @@ static bool ApplyCrownWin(AFortPlayerControllerAthena* PlayerController)
             GiveCrownItem(PlayerController, nullptr);
 
         CrownAwarded[ControllerIndex] = false;
-        printf("[VictoryCrown] %s has no crown component; %s\n", PlayerState->GetPlayerName().ToString().c_str(), bHasCrown ? "already holds a crown" : "gave the crown item");
         return false;
     }
 
@@ -576,10 +566,7 @@ static bool ApplyCrownWin(AFortPlayerControllerAthena* PlayerController)
         {
             PlayerStateComponent->bHasWonRoyalRoyale = true;
             MarkCrownPropertyDirty(PlayerStateComponent, L"bHasWonRoyalRoyale");
-            printf("[VictoryCrown] PlayerState crown component: replicates %d, won crowned %d\n", (int)PlayerStateComponent->bReplicates, (int)PlayerStateComponent->bHasWonRoyalRoyale);
         }
-        else
-            printf("[VictoryCrown] no PlayerState crown component on %s\n", PlayerState->GetPlayerName().ToString().c_str());
 
         SendStatEvent(PlayerController->GetQuestManager(ESubGame::Athena), PlayerController, EFortQuestObjectiveStatEvent::ComplexCustom, 1, true, nullptr, FGameplayTagContainer(), Component->SourceTagsForRoyalRoyale);
 
@@ -611,7 +598,6 @@ static bool ApplyCrownWin(AFortPlayerControllerAthena* PlayerController)
     PlayerController->ForceNetUpdate();
     PlayerState->ForceNetUpdate();
 
-    printf("[VictoryCrown] %s for %s\n", bRoyalRoyale ? "Crowned Victory Royale" : "crown awarded", PlayerState->GetPlayerName().ToString().c_str());
     return bRoyalRoyale;
 }
 
@@ -647,6 +633,139 @@ bool AwardVictoryCrownWin(AFortPlayerControllerAthena* Winner)
 
 // Wins that don't come from a player's kill (last enemy dies to storm, falls, gets killed by a bot...) never reach
 // ReportElimination's winner branch, so the winning team is also picked up here, once a second.
+// ---- bot crowns: a small chance (BotCrownChance) for a bot to carry a crown ----
+
+static UFortGameStateComponent_VictoryCrowns* GetGameStateCrownComponent()
+{
+    auto World = UWorld::GetWorld();
+    auto GameState = World ? World->GameState : nullptr;
+    return GameState ? (UFortGameStateComponent_VictoryCrowns*)GameState->GetComponentByClass(UFortGameStateComponent_VictoryCrowns::StaticClass()) : nullptr;
+}
+
+// The game's crown handler (HandleCrownStatusChanged) only takes player controllers, so bots go on the replicated
+// crown bearer list by hand.
+static void SetBotCrownBearer(AFortPlayerStateAthena* PlayerState, bool bBearer)
+{
+    auto Component = GetGameStateCrownComponent();
+
+    if (!Component || !PlayerState)
+        return;
+
+    auto& Bearers = Component->CrownBearerPlayerStates;
+    int32 Found = -1;
+
+    for (int32 i = 0; i < Bearers.Num(); i++)
+    {
+        if (Bearers[i] == PlayerState)
+        {
+            Found = i;
+            break;
+        }
+    }
+
+    if (bBearer == (Found != -1))
+        return;
+
+    if (bBearer)
+        Bearers.Add(PlayerState);
+    else
+        Bearers.Remove(Found);
+
+    MarkCrownPropertyDirty(Component, L"CrownBearerPlayerStates");
+    Component->OnRep_CrownBearerPlayerStates();
+    UWorld::GetWorld()->GameState->ForceNetUpdate();
+}
+
+static UFortWorldItem* FindCrownItem(AFortInventory* Inventory, UFortWorldItemDefinition* Definition)
+{
+    for (auto Item : Inventory->Inventory.ItemInstances)
+        if (Item && Item->ItemEntry.ItemDefinition == Definition)
+            return Item;
+
+    return nullptr;
+}
+
+static bool GiveBotCrown(AFortAthenaAIBotController* Controller)
+{
+    auto Inventory = (AFortInventory*)Controller->Inventory.ObjectPointer;
+    auto Definition = GetCrownDefinition(nullptr);
+    auto PlayerState = (AFortPlayerStateAthena*)Controller->PlayerState;
+
+    if (!Inventory || !Definition || !PlayerState)
+        return false;
+
+    if (!FindCrownItem(Inventory, Definition) && !GiveItem(Inventory, Definition, 1, 0, 0, false, true))
+        return false;
+
+    SetBotCrownBearer(PlayerState, true);
+    return true;
+}
+
+// a bot's crown drops where it died, like a player's (call before its inventory is dropped or cleared)
+void DropBotCrown(AFortAthenaAIBotController* Controller, AFortPawn* Pawn)
+{
+    auto Inventory = Controller ? (AFortInventory*)Controller->Inventory.ObjectPointer : nullptr;
+    auto Definition = Inventory ? GetCrownDefinition(nullptr) : nullptr;
+    auto Crown = Definition ? FindCrownItem(Inventory, Definition) : nullptr;
+
+    if (!Crown)
+        return;
+
+    auto ItemGuid = Crown->ItemEntry.ItemGuid;
+    Remove(Inventory, ItemGuid);
+
+    if (Pawn)
+        SpawnPickup(Pawn->K2_GetActorLocation(), Definition, 1, 0, EFortPickupSourceTypeFlag::Player, EFortPickupSpawnSource::BotElimination, Pawn);
+
+    auto PlayerState = (AFortPlayerStateAthena*)Controller->PlayerState;
+    SetBotCrownBearer(PlayerState, false);
+}
+
+// once for each bot pawn that's out of the bus (or once the bus is gone), so the bus can't take the crown away;
+// a bot that comes back (Reload) rolls again
+static void TickBotCrowns(AFortGameStateAthena* GameState, EAthenaGamePhase Phase)
+{
+    static UWorld* BotCrownWorld = nullptr;
+    static std::unordered_set<int32> RolledBotPawns;
+
+    if (UWorld::GetWorld() != BotCrownWorld)
+    {
+        BotCrownWorld = UWorld::GetWorld();
+        RolledBotPawns.clear();
+    }
+
+    if (BotCrownChance <= 0.f || Phase < EAthenaGamePhase::Aircraft || Phase >= EAthenaGamePhase::EndGame)
+        return;
+
+    for (auto& Player : GameState->PlayerArray)
+    {
+        auto PlayerState = (AFortPlayerStateAthena*)Player;
+
+        if (!PlayerState || !PlayerState->IsA(AFortPlayerStateAthena::StaticClass()) || !PlayerState->bIsABot)
+            continue;
+
+        if (!PlayerState->bHasEverSkydivedFromBus && Phase < EAthenaGamePhase::SafeZones)
+            continue;
+
+        auto Owner = PlayerState->Owner;
+
+        if (!Owner || !Owner->IsA(AFortAthenaAIBotController::StaticClass()))
+            continue;
+
+        auto Controller = (AFortAthenaAIBotController*)Owner;
+        auto Pawn = Controller->PlayerBotPawn;
+
+        if (!Controller->bIsAnAthenaGameParticipant || !Controller->Inventory.ObjectPointer || !Pawn || Pawn->bIsDying || Pawn->GetHealth() <= 0.f)
+            continue;
+
+        if (!RolledBotPawns.insert(Pawn->GetIndex()).second)
+            continue;
+
+        if (float(rand() % 10000) / 100.f < BotCrownChance)
+            GiveBotCrown(Controller);
+    }
+}
+
 void TickVictoryCrowns()
 {
     static ULONGLONG NextCheck = 0;
@@ -715,12 +834,13 @@ void TickVictoryCrowns()
 
             if (auto Crown = GiveCrownItem(PlayerController, Component))
             {
-                printf("[VictoryCrown] gave %s a crown\n", PlayerState->GetPlayerName().ToString().c_str());
                 RegisterCrownBearer(PlayerController, Component, Crown, "giveaway");
                 GetReplicatedPlayerStateCrownComponent(PlayerState);
             }
         }
     }
+
+    TickBotCrowns(GameState, Phase);
 
     for (auto& Player : GameState->PlayerArray)
     {
@@ -736,7 +856,6 @@ void TickVictoryCrowns()
 
         if (Owner && Owner->IsA(AFortPlayerControllerAthena::StaticClass()))
         {
-            printf("[VictoryCrown] team %d won, awarding crowns\n", (int)PlayerState->TeamIndex);
             AwardVictoryCrownWin((AFortPlayerControllerAthena*)Owner);
         }
     }

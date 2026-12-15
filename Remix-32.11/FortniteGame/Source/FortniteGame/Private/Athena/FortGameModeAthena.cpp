@@ -526,11 +526,7 @@ static void ReadyToStartMatch(UObject* Context, FFrame& Stack, bool* Ret)
             // items from these plugins (e.g. the mini crash pad) then work in every playlist
             for (auto& Plugin : ExtraGameFeaturePlugins)
             {
-                if (IsGameFeaturePluginActive(Plugin))
-                    printf("[Features] %ls was already on from the playlist (players' games have it too)\n", Plugin.c_str());
-                else if (ActivateGameFeaturePlugin(Plugin))
-                    printf("[Features] turned on %ls (server only: players' games don't turn it on)\n", Plugin.c_str());
-                else
+                if (!IsGameFeaturePluginActive(Plugin) && !ActivateGameFeaturePlugin(Plugin))
                     printf("[Features] plugin '%ls' not found\n", Plugin.c_str());
             }
         }
@@ -1167,7 +1163,6 @@ static uint8_t PickTeam(AFortGameMode* GameMode, uint8_t PreferredTeam, AFortPla
 
 void AFortGameModeAthena__Init()
 {
-    printf("[Config] bReload=%d Playlist=%ls\n", (int)bReload, Playlist.c_str());
     ConfiguredPlaylist = Playlist;
     bConfiguredLateGame = bLateGame;
 

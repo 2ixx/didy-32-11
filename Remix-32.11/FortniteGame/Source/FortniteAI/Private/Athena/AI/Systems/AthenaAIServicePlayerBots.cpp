@@ -698,10 +698,7 @@ static void CalculateSpawnAmountAndSkill(UAthenaAIServicePlayerBots* Service)
 
     // debugging: cap the bot count in Battle Royale (Config.h: DebugMaxBotsBR)
     if (!bReload && DebugMaxBotsBR >= 0 && AmountToSpawn > DebugMaxBotsBR)
-    {
-        printf("[Bots] limiting BR bots to %d (was %d)\n", DebugMaxBotsBR, AmountToSpawn);
         AmountToSpawn = DebugMaxBotsBR;
-    }
 
     TotalAmountToSpawn = 0;
 

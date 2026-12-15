@@ -87,8 +87,7 @@ namespace
         FnCharTick = 8,
         FnScan = 16,
         FnReady = 32,
-        FnDestroyed = 64,
-        FnCue = 128
+        FnDestroyed = 64
     };
 
     struct FFnInfo
@@ -155,8 +154,6 @@ namespace
     std::unordered_map<const UObject*, FHitboxSync> HitboxSyncs;
     const void* HitboxSyncWorld = nullptr;
     std::vector<AActor*> FireActorsToDestroy;
-    ULONGLONG LastDump = 0;
-    int32 DistinctLogged = 0;
     bool bInHandler = false;
     FVector LastGoodVelocity;
 
@@ -422,39 +419,7 @@ namespace
         if (Name == "ReceiveDestroyed")
             Info.Flags |= FnDestroyed;
 
-        if (Contains(Name, "NetMulticast_InvokeGameplayCue"))
-            Info.Flags |= FnCue;
-
-        if (DistinctLogged++ < 6000)
-            PumpkinProjectile::Log("ProcessEvent", "new %s.%s on %s flags=%u", Function->Outer ? Function->Outer->Name.ToString().c_str() : "null", Name.c_str(), Object->Name.ToString().c_str(), Info.Flags);
-
         return FnCache.emplace(Function, Info).first->second;
-    }
-
-    void DumpTop()
-    {
-        ULONGLONG Now = GetTickCount64();
-
-        if (!LastDump)
-            LastDump = Now;
-
-        if (Now - LastDump < 60000)
-            return;
-
-        LastDump = Now;
-
-        std::vector<std::pair<ULONGLONG, const UFunction*>> Sorted;
-
-        for (auto& [Key, Info] : FnCache)
-            Sorted.push_back({ Info.Calls, Key });
-
-        std::sort(Sorted.begin(), Sorted.end(), [](auto& A, auto& B) { return A.first > B.first; });
-
-        PumpkinProjectile::Log("ProcessEvent", "distinct functions so far: %d", (int)Sorted.size());
-
-        for (size_t i = 0; i < Sorted.size() && i < 20; i++)
-            PumpkinProjectile::Log("ProcessEvent", "top %d: %s.%s calls=%llu", (int)i + 1, Sorted[i].second->Outer ? Sorted[i].second->Outer->Name.ToString().c_str() : "null",
-                Sorted[i].second->Name.ToString().c_str(), Sorted[i].first);
     }
 
     void SetCollisionResponseAll(UObject* Component, uint8 Response)
@@ -1484,51 +1449,8 @@ namespace
             PumpkinProjectile::Log("ProcessEvent", "replaced projectile %s with %s speed=%.0f", Object->Name.ToString().c_str(), TargetClass->Name.ToString().c_str(), (double)Speed);
     }
 
-    // TEMP: logs each distinct gameplay cue the server multicasts (once each), to find the siphon effect.
-    void LogGameplayCue(UObject* Object, UFunction* Function, void* Params)
-    {
-        static std::unordered_set<std::string> Seen;
-
-        if (Seen.size() > 300)
-            return;
-
-        auto FnName = Function->Name.ToString();
-        std::string What;
-
-        auto TagOffset = GetStructOffset((const UStruct*)Function, "GameplayCueTag");
-        if (TagOffset != (uint32)-1)
-            What = "tag=" + ((FName*)((uint8*)Params + TagOffset))->ToString();
-
-        auto TagsOffset = GetStructOffset((const UStruct*)Function, "GameplayCueTags");
-        if (TagsOffset != (uint32)-1)
-        {
-            auto& Tags = *(TArray<FName>*)((uint8*)Params + TagsOffset); // FGameplayTagContainer: GameplayTags first
-            What = "tags=";
-            for (int32 i = 0; i < Tags.Num() && i < 8; i++)
-                What += Tags[i].ToString() + " ";
-        }
-
-        auto SpecOffset = GetStructOffset((const UStruct*)Function, "Spec");
-        if (SpecOffset != (uint32)-1)
-        {
-            auto Def = *(UObject**)((uint8*)Params + SpecOffset); // FGameplayEffectSpecForRPC: Def first
-            What += std::string(" effect=") + (Def ? Def->Class->Name.ToString() : std::string("null"));
-        }
-
-        auto Key = FnName + "|" + What;
-
-        if (!Seen.insert(Key).second)
-            return;
-
-        auto Owner = Object->Outer ? Object->Outer->Name.ToString() : std::string("?");
-        printf("[CueDbg] %s %s (on %s)\n", FnName.c_str(), What.c_str(), Owner.c_str());
-    }
-
     void RunHandlers(UObject* Object, UFunction* Function, void* Params, const FFnInfo& Fn, const FClassInfo& Info)
     {
-        if (Fn.Flags & FnCue)
-            LogGameplayCue(Object, Function, Params);
-
         if (Info.bFireMesh && Info.bActor)
             HandleFireMesh(Object);
 
@@ -1584,8 +1506,6 @@ namespace
             std::lock_guard<std::mutex> Lock(CacheMutex);
             auto& Fn = GetFnInfo(Object, Function);
             auto& Info = GetClassInfo(Object);
-
-            DumpTop();
 
             if (Fn.Flags || Info.bFireMesh || !FireActorsToDestroy.empty())
                 RunHandlers(Object, Function, Params, Fn, Info);

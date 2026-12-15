@@ -23,10 +23,10 @@ inline int GarbageCollectionSeconds = 60;
 inline std::vector<std::wstring> ExtraGameFeaturePlugins = { L"HopscotchWeaponsGameplay", L"VictoryCrownsGameplay" };
 inline bool bPlayerBots = true;
 // Debugging: most bots a Battle Royale match spawns (-1 = normal amount). Reload is not affected.
-inline int DebugMaxBotsBR = -1;
-// Magnesium's "crown slomo": every player gets a crown after dropping from the bus, so winning plays the
-// Crowned Victory Royale (slow-motion crown win screen). Toggle in-game with 'cheat crowns'.
+inline int DebugMaxBotsBR = 100;
 inline bool bCrownEveryone = true;
+// Chance (percent) for each bot to carry a crown once it drops in from the bus ('cheat botcrowns <percent>')
+inline float BotCrownChance = 5.f;
 inline std::wstring BackendUrl;
 inline std::wstring ClientId;
 inline std::wstring ClientSecret;

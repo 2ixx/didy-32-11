@@ -53,6 +53,8 @@ extern bool bVehicleBumpDamage;
 extern double VehicleBumpMinSpeedKmh;
 extern double VehicleBumpForce;
 extern double VehicleBumpBoatUp;
+extern double VehicleBumpFallMinMeters;
+extern double VehicleBumpFallMaxMeters;
 void SetPlayerMapIconsEnabled(bool bEnabled);
 extern bool bPlayerMapIcons;
 static void (*GetPlayerViewPointOG)(AFortPlayerControllerAthena*, FVector&, FRotator&);
@@ -708,7 +710,6 @@ void ReportElimination(AFortGameModeAthena* GameMode, AFortPlayerStateAthena* Pl
                 if (TeamPlayer && TeamPlayer->IsA(AFortPlayerStateAthena::StaticClass()) && !TeamPlayer->bIsABot && TeamPlayer->TeamIndex == WinningTeam &&
                     TeamPlayer->Owner && TeamPlayer->Owner->IsA(AFortPlayerControllerAthena::StaticClass()))
                 {
-                    printf("[VictoryCrown] team %d is the last team standing\n", (int)WinningTeam);
                     AwardVictoryCrownWin((AFortPlayerControllerAthena*)TeamPlayer->Owner);
                     break;
                 }
@@ -1511,18 +1512,12 @@ static void ServerCheat(AFortPlayerController* _this, FString Msg)
             L"tpbot - teleport the nearest bot in front of you",
             L"startaircraft - start the battle bus phase",
             L"flare - mark the nearest enemy like a flare",
-            L"bumps [on|off|damage|force <n>|boat <n>|speed <km/h>|status] - vehicle bump settings",
+            L"bumps [on|off|damage|force <n>|boat <n>|speed <km/h>|fall <min m> [max m]|status] - vehicle bump settings",
             L"reboots [on|off|status] - turn Reload respawns on or off",
-            L"crowns [on|off] - give everyone a crown after the bus (crown win screen)",
-            L"gc [seconds] - free unused memory now, or set how often it happens (0 = off)",
+            L"botcrowns [percent] - chance for each bot to carry a crown after the bus (0 = never)",
             L"vehicles [filter] - list every vehicle in the game (summon any of them by name)",
-            L"feature [list|<plugin>] - list game-feature plugins or switch one on",
-            L"mapicons - toggle player icons on the map/minimap",
             L"permmark - toggle permanent marks",
             L"sends - toggle projectile replacement",
-            L"botdebug - toggle the bot debug minimap",
-            L"findproj - print live projectiles to the server console",
-            L"findflare - print flare actors/assets to the server console",
         };
 
         for (auto Line : HelpLines)
@@ -1577,9 +1572,26 @@ static void ServerCheat(AFortPlayerController* _this, FString Msg)
             VehicleBumpBoatUp = std::clamp(Value, 0.0, 50.0);
         else if (Sub == "speed" && bHasValue)
             VehicleBumpMinSpeedKmh = std::clamp(Value, 0.0, 200.0);
+        else if (Sub == "fall" && bHasValue)
+        {
+            // cheat bumps fall 40     -> always 40 m
+            // cheat bumps fall 10 80  -> random between 10 and 80 m
+            double Max = Value;
+
+            if (args.size() >= 4)
+            {
+                try { Max = std::stod(args[3]); } catch (...) {}
+
+                if (!std::isfinite(Max))
+                    Max = Value;
+            }
+
+            VehicleBumpFallMinMeters = std::clamp((std::min)(Value, Max), 0.0, 1000.0);
+            VehicleBumpFallMaxMeters = std::clamp((std::max)(Value, Max), 0.0, 1000.0);
+        }
         else if (Sub != "status")
         {
-            _this->ClientMessage(FString(L"Usage: cheat bumps [on|off|damage|force <n>|boat <n>|speed <km/h>|status]"), FName(L"System"), 3.f);
+            _this->ClientMessage(FString(L"Usage: cheat bumps [on|off|damage|force <n>|boat <n>|speed <km/h>|fall <min m> [max m]|status]"), FName(L"System"), 3.f);
             return;
         }
 
@@ -1587,7 +1599,8 @@ static void ServerCheat(AFortPlayerController* _this, FString Msg)
             + L" | damage " + (bVehicleBumpDamage ? L"ON" : L"OFF")
             + L" | force x" + std::format(L"{:.1f}", VehicleBumpForce)
             + L" | boat up x" + std::format(L"{:.1f}", VehicleBumpBoatUp)
-            + L" | min speed " + std::format(L"{:.0f}", VehicleBumpMinSpeedKmh) + L" km/h";
+            + L" | min speed " + std::format(L"{:.0f}", VehicleBumpMinSpeedKmh) + L" km/h"
+            + L" | landed on: up " + std::format(L"{:.0f}-{:.0f}", VehicleBumpFallMinMeters, VehicleBumpFallMaxMeters) + L" m";
 
         _this->ClientMessage(FString(Status.c_str()), FName(L"System"), 3.f);
     }
@@ -1642,6 +1655,15 @@ static void ServerCheat(AFortPlayerController* _this, FString Msg)
     {
         bCrownEveryone = args.size() >= 2 ? ToLower(args[1]) != "off" : !bCrownEveryone;
         _this->ClientMessage(FString(bCrownEveryone ? L"Everyone gets a crown after the bus (wins are Crowned Victory Royales)." : L"Crowns only from winning or picking them up."), FName(), 2.f);
+    }
+    else if (command == "botcrowns")
+    {
+        if (args.size() >= 2)
+            BotCrownChance = (std::clamp)((float)atof(args[1].c_str()), 0.f, 100.f);
+
+        wchar_t Message[128];
+        swprintf_s(Message, L"Bots carry a crown %.4g%% of the time (rolled when each bot leaves the bus).", BotCrownChance);
+        _this->ClientMessage(FString(Message), FName(), 2.f);
     }
     else if (command == "gc")
     {
@@ -1801,8 +1823,90 @@ static void ServerCheat(AFortPlayerController* _this, FString Msg)
                 printf("[Aura] asset (%s): %s\n", ClassName.c_str(), Path.c_str());
         }
 
+        // Every gameplay cue the game knows (loaded or not) is listed in the cue manager's cue set. These are the only
+        // effects the server can make players see, so an aura has to be one of them to be usable.
+        std::vector<std::string> Words;
+
+        if (args.size() >= 2)
+            Words.push_back(ToLower(args[1]));
+        else
+            Words = { "aura", "spark", "jam", "festival", "siphon", "pilgrim" };
+
+        int CueTotal = 0, CueMatches = 0;
+
+        for (int i = 0; i < UObject::GObjects->Num(); i++)
+        {
+            auto Object = UObject::GObjects->GetByIndex(i);
+
+            if (!Object || Object->IsDefaultObject() || !Object->IsA(UGameplayCueManager::StaticClass()))
+                continue;
+
+            auto CueSet = ((UGameplayCueManager*)Object)->RuntimeGameplayCueObjectLibrary.CueSet;
+
+            if (!CueSet)
+                continue;
+
+            for (auto& Cue : CueSet->GameplayCueData)
+            {
+                CueTotal++;
+                auto Tag = Cue.GameplayCueTag.TagName.ToString();
+                auto Package = ((FName*)((uint8*)&Cue + 0x8))->ToString();
+                auto Asset = ((FName*)((uint8*)&Cue + 0xC))->ToString();
+                auto Haystack = ToLower(Tag + " " + Package);
+
+                bool bMatch = false;
+
+                for (auto& Word : Words)
+                    bMatch |= Haystack.find(Word) != std::string::npos;
+
+                if (!bMatch)
+                    continue;
+
+                CueMatches++;
+                printf("[Aura] cue %s -> %s.%s\n", Tag.c_str(), Package.c_str(), Asset.c_str());
+            }
+        }
+
+        printf("[Aura] gameplay cues: %d known, %d matching\n", CueTotal, CueMatches);
         printf("[Aura] done, %d aura items\n", Total);
         _this->ClientMessage(FString(L"Check the console for [Aura] lines."), FName(), 1.f);
+    }
+    else if (command == "cue")
+    {
+        // cheat cue <tag>        -> play it once (a burst)
+        // cheat cue <tag> loop   -> keep it on you (a looping effect, like an aura)
+        // cheat cue <tag> stop   -> take a looping one off again
+        if (args.size() < 2)
+            return _this->ClientMessage(FString(L"Usage: cheat cue <GameplayCue.tag> [loop|stop]  (find tags with cheat findaura)"), FName(), 3.f);
+
+        auto Pawn = _this->MyFortPawn;
+
+        if (!Pawn)
+            return _this->ClientMessage(FString(L"You need to be alive."), FName(), 2.f);
+
+        std::wstring TagName(args[1].begin(), args[1].end());
+        FGameplayTag Tag{};
+        Tag.TagName = FName(TagName.c_str());
+
+        FGameplayCueParameters Parameters{};
+        Parameters.Instigator = Pawn;
+        Parameters.EffectCauser = Pawn;
+        Parameters.SourceObject = Pawn;
+        auto PawnLocation = Pawn->K2_GetActorLocation();
+        *(FVector*)&Parameters.Location = PawnLocation;
+        Parameters.TargetAttachComponent = Pawn->RootComponent;
+
+        auto Mode = args.size() >= 3 ? args[2] : std::string();
+
+        if (Mode == "loop")
+            UGameplayCueFunctionLibrary::AddGameplayCueOnActor(Pawn, Tag, Parameters);
+        else if (Mode == "stop")
+            UGameplayCueFunctionLibrary::RemoveGameplayCueOnActor(Pawn, Tag, Parameters);
+        else
+            UGameplayCueFunctionLibrary::ExecuteGameplayCueOnActor(Pawn, Tag, Parameters);
+
+        printf("[Cue] %s %s on %s\n", Mode.empty() ? "played" : Mode.c_str(), args[1].c_str(), Pawn->GetName().c_str());
+        _this->ClientMessage(FString((L"Cue " + (Mode.empty() ? std::wstring(L"played") : std::wstring(Mode.begin(), Mode.end())) + L": " + TagName).c_str()), FName(), 2.f);
     }
     else if (command == "findflare")
     {
@@ -2609,7 +2713,6 @@ void AFortPlayerControllerAthena__PostLoad()
     auto PlayerControllerClass = AFortPlayerControllerAthena::StaticClass();
 
     auto DefaultPlayerControllerZone = AFortPlayerControllerZone::GetDefaultObj();
-    printf("[PlayerController] PostLoad running\n");
     Hook(ImageBase + 0x1C9AC68, GetPlayerViewPoint, GetPlayerViewPointOG);
     Hook<AFortPlayerControllerAthena>(uint32(0x12D), DefaultPlayerControllerZone->VTable[0x12D]);
     Hook<AFortPlayerControllerAthena>(uint32(0x28C), DefaultPlayerControllerZone->VTable[0x28C]);

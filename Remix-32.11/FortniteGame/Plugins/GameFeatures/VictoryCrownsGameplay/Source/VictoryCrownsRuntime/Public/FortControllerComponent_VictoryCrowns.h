@@ -10,3 +10,4 @@ void TickVictoryCrowns();    // catches wins that didn't come from a kill, gives
 void TickDeferredWinRpcs();  // re-sends held-back win screen RPCs (every frame)
 void SnapshotCrownHolders(); // call before an elimination is processed (who held a crown before winning)
 void PrepareCrownWinBeforeFinalElimination(AFortGameModeAthena* GameMode, AFortPlayerStateAthena* Victim);
+void DropBotCrown(AFortAthenaAIBotController* Controller, AFortPawn* Pawn); // a bot's crown drops where it died

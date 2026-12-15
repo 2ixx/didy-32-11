@@ -216,6 +216,8 @@ static void DropInventoryItems(AFortAthenaAIBotController* Controller, AFortPawn
 
 static void DropLootOnDeath(AFortAthenaAIBotController* Controller, AFortPawn* FortPawn)
 {
+    DropBotCrown(Controller, FortPawn); // first, so the crown can't be dropped twice or thrown away with the loot
+
     static auto NotifyPickupsSpawnedOnDeath = (void (*)(AFortAthenaAIBotController*, TArray<AFortPickup*>*, int32))(ImageBase + 0xA78C2D0);
 
     if (FortPawn)
@@ -319,6 +321,9 @@ static void DropLootOnDeath(AFortAthenaAIBotController* Controller, AFortPawn* F
 static void OnPawnDied(AFortAthenaAIBotController* Controller, AFortPawn* DeadPawn, float Damage, const FGameplayTagContainer& DamageTags, const FGameplayEffectContextHandle& EffectContext,
                        AController* InstigatedBy, AActor* DamageCauser, AActor* KillerActor)
 {
+    if (DeadPawn && (AFortPawn*)Controller->PlayerBotPawn == DeadPawn)
+        DropBotCrown(Controller, DeadPawn);
+
     auto PlayerState = (AFortPlayerStateAthena*)Controller->PlayerState;
 
     if (DeadPawn && (AFortPawn*)Controller->PlayerBotPawn == DeadPawn && Controller->bIsAnAthenaGameParticipant && PlayerState && PlayerState->IsA(AFortPlayerStateAthena::StaticClass()))
@@ -334,6 +339,9 @@ static void OnPawnDied(AFortAthenaAIBotController* Controller, AFortPawn* DeadPa
 
 static void OnPossesedPawnDied(AFortAthenaAIBotController* Controller, AFortPawn* Pawn, float Damage, AController* InstigatedBy, AActor* DamageCauser)
 {
+    if (Pawn && (AFortPawn*)Controller->PlayerBotPawn == Pawn)
+        DropBotCrown(Controller, Pawn);
+
     auto PlayerState = (AFortPlayerStateAthena*)Controller->PlayerState;
 
     if (!Pawn || (AFortPawn*)Controller->PlayerBotPawn != Pawn || !Controller->bIsAnAthenaGameParticipant || !PlayerState || !PlayerState->IsA(AFortPlayerStateAthena::StaticClass()))
@@ -536,7 +544,6 @@ static uint64 DebugApplyToPawn(UFortAthenaAISpawnerDataComponent* Component, APa
     if (Service && Controller)
         Controller->DebugMinimapData = Service->DebugMinimapData;
 
-    printf("[Minimap] DebugApplyToPawn fired: component=%p pawn=%p controller=%p\n", Component, Pawn, Controller);
     return Result;
 }
 void AFortAthenaAIBotController__Init()
@@ -588,76 +595,31 @@ static void RefreshBotMinimap()
         return;
 
     NextRefresh = Now + 8000;
-    auto W = UWorld::GetWorld();
-    auto GS = W ? (AFortGameStateAthena*)W->GameState : nullptr;
-    ConfigureMinimapData(GS ? UAthenaAIBlueprintLibrary::GetAIServicePlayerBots(GS) : nullptr);
+
     auto World = UWorld::GetWorld();
     auto GameState = World ? (AFortGameStateAthena*)World->GameState : nullptr;
     auto Service = GameState ? UAthenaAIBlueprintLibrary::GetAIServicePlayerBots(GameState) : nullptr;
 
-    printf("[Minimap] tick: world=%p gamestate=%p service=%p\n", World, GameState, Service);
-
     if (!Service)
         return;
 
-    printf("[Minimap] PlayerBots=%d\n", Service->PlayerBots.Num());
-
-    auto& DebugData = Service->DebugMinimapData;
-    DebugData.bIsOverridden = true;
-    DebugData.DebugMinimapIconBrush.ImageSize.X = 36.f;
-    DebugData.DebugMinimapIconBrush.ImageSize.Y = 36.f;
-    DebugData.DebugMinimapIconScale.X = 0.5;
-    DebugData.DebugMinimapIconScale.Y = 0.5;
-
-    auto* Icon = FindObject<UTexture2D>(L"/Game/Athena/HUD/Spectator/DeimosRiftMapIcon.DeimosRiftMapIcon");
-    printf("[Minimap] icon=%p\n", Icon);
-    if (Icon)
-        DebugData.DebugMinimapIconBrush.ResourceObject = Icon;
+    ConfigureMinimapData(Service);
 
     for (auto& BotInfo : Service->PlayerBots)
-    {
         if (BotInfo.BotController)
             BotInfo.BotController->DebugMinimapData = Service->DebugMinimapData;
-    }
 
-    auto GameMode = World ? (AFortGameModeAthena*)World->AuthorityGameMode : nullptr;
-    printf("[Minimap] AliveBots=%d\n", GameMode ? GameMode->AliveBots.Num() : -1);
-    // 1) how many debug components exist, and what they hold
-    int DebugComponents = 0;
-    for (int i = 0; i < UObject::GObjects->Num(); i++)
-    {
-        auto Object = UObject::GObjects->GetByIndex(i);
-
-        if (!Object || !Object->Class || !Object->IsA(UFortAthenaAISpawnerDataComponent_AIBotDebug::StaticClass()))
-            continue;
-
-        auto Comp = (UFortAthenaAISpawnerDataComponent_AIBotDebug*)Object;
-        printf("[Minimap] debug component %p default=%d overridden=%d name=%s\n",
-            Comp, (int)Object->IsDefaultObject(), (int)Comp->DebugMinimapData.bIsOverridden, Object->Name.ToString().c_str());
-        DebugComponents++;
-    }
-    printf("[Minimap] debug components found=%d\n", DebugComponents);
-
-    // 2) what the first bot controller holds BEFORE we overwrite it
-    auto GM = World ? (AFortGameModeAthena*)World->AuthorityGameMode : nullptr;
-    if (GM && GM->AliveBots.Num() > 0 && GM->AliveBots[0])
-    {
-        auto Bot = GM->AliveBots[0];
-        printf("[Minimap] bot0 controller=%p class=%s overridden=%d iconObj=%p\n",
-            Bot, Bot->Class->Name.ToString().c_str(),
-            (int)Bot->DebugMinimapData.bIsOverridden, Bot->DebugMinimapData.DebugMinimapIconBrush.ResourceObject);
-    }
-    if (GameMode)
-    {
+    if (auto GameMode = (AFortGameModeAthena*)World->AuthorityGameMode)
         for (auto& Bot : GameMode->AliveBots)
-        {
             if (Bot)
                 Bot->DebugMinimapData = Service->DebugMinimapData;
-        }
-    }
 
-    bool bFlag = EnableBotDebugFlag();
+    // the bot debug minimap switch: there's no "Phoebe.Minimap" console command in this build (sending it every 8s
+    // only printed "Command not recognized"), so it's set directly
+    EnableBotDebugFlag();
+
     static bool bCVarsSet = false;
+
     if (!bCVarsSet)
     {
         bCVarsSet = true;
@@ -671,12 +633,6 @@ static void RefreshBotMinimap()
         for (auto Cmd : Commands)
             UKismetSystemLibrary::ExecuteConsoleCommand(World, FString(Cmd), nullptr);
     }
-
-    static int LastPopulation = -1;
-    int Population = Service->PlayerBots.Num();
-
-
-    UKismetSystemLibrary::ExecuteConsoleCommand(World, FString(L"Phoebe.Minimap 1"), nullptr);
 }
 void AFortAthenaAIBotController__Tick()
 {

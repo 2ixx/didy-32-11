@@ -1,10 +1,16 @@
-﻿  FortControllerComponent_VictoryCrowns.cpp
+﻿  ReplaySubsystem.cpp
+  LaunchWindows.cpp
+  FortControllerComponent_VictoryCrowns.cpp
+  FortAthenaAIBotController.cpp
+  AthenaAIServicePlayerBots.cpp
+  FortControllerComponent_TournamentStatsTracker.cpp
+  FortGameModeAthena.cpp
   FortPlayerControllerAthena.cpp
 C:\Program Files\Microsoft Visual Studio\18\Community\VC\Tools\MSVC\14.52.37025\include\xutility(5121,18): warning C4244: '=': conversion from 'wchar_t' to 'char', possible loss of data
   (compiling source file '/FortniteGame/Source/FortniteGame/Private/Athena/FortPlayerControllerAthena.cpp')
       C:\Program Files\Microsoft Visual Studio\18\Community\VC\Tools\MSVC\14.52.37025\include\xutility(5121,18):
       the template instantiation context (the oldest one first) is
-          C:\Users\2ixx\Desktop\shitty gs\didy-32-11\Remix-32.11\FortniteGame\Source\FortniteGame\Private\Athena\FortPlayerControllerAthena.cpp(1349,48):
+          C:\Users\2ixx\Desktop\shitty gs\didy-32-11\Remix-32.11\FortniteGame\Source\FortniteGame\Private\Athena\FortPlayerControllerAthena.cpp(1350,48):
           see reference to function template instantiation or specialization 'std::basic_string<char,std::char_traits<char>,std::allocator<char>>::basic_string<std::_String_iterator<std::_String_val<std::_Simple_types<_Elem>>>,0>(_Iter,_Iter,const _Alloc &)' being compiled
           with
           [
@@ -31,12 +37,15 @@ C:\Program Files\Microsoft Visual Studio\18\Community\VC\Tools\MSVC\14.52.37025\
               _SizeTy=unsigned __int64
           ]
   
-C:\Users\2ixx\Desktop\shitty gs\didy-32-11\Remix-32.11\FortniteGame\Source\FortniteGame\Private\Athena\FortPlayerControllerAthena.cpp(1608,19): warning C4244: 'initializing': conversion from 'double' to 'float', possible loss of data
+C:\Users\2ixx\Desktop\shitty gs\didy-32-11\Remix-32.11\FortniteGame\Source\FortniteGame\Private\Athena\FortPlayerControllerAthena.cpp(1621,19): warning C4244: 'initializing': conversion from 'double' to 'float', possible loss of data
   (compiling source file '/FortniteGame/Source/FortniteGame/Private/Athena/FortPlayerControllerAthena.cpp')
   
+  FortControllerComponent_Aircraft.cpp
+  FortPhysicsPawn.cpp
+  FortGameStateComponent_BattleRoyaleGamePhaseLogic.cpp
   Generating code
-  20 of 16869 functions ( 0.1%) were compiled, the rest were copied from previous compilation.
-    2 functions were new in current compilation
-    67 functions had inline decision re-evaluated but remain unchanged
+  6 of 16710 functions (<0.1%) were compiled, the rest were copied from previous compilation.
+    0 functions were new in current compilation
+    17 functions had inline decision re-evaluated but remain unchanged
   Finished generating code
   Remix-32.11.vcxproj -> C:\Users\2ixx\Desktop\shitty gs\didy-32-11\x64\Release\Remix-32.11.dll

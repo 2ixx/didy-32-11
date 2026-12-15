@@ -6,7 +6,8 @@ INIT_MODULE(AFortPhysicsPawn);
 // ---- Vehicle bumps (ported from Magnesium's FortVehicleBump) ----
 // Driving into someone on foot launches them along the vehicle's travel direction and, if they're an enemy of the
 // driver, deals speed-scaled bump damage. Vertical momentum counts too: a vehicle coming down on someone (or flying
-// up into them) launches them upward. Driven vehicles are checked on every ServerMove; vehicles moving without
+// up into them) launches them upward; one landing on them (a boat, a baller...) sends them up a random height.
+// Driven vehicles are checked on every ServerMove; vehicles moving without
 // driver input (rolling, AI) are sampled from TickVehicleBumps().
 
 // Adjustable in-game with 'cheat bumps'.
@@ -15,6 +16,8 @@ bool bVehicleBumpDamage = false; // on with 'cheat bumps damage'
 double VehicleBumpMinSpeedKmh = 10.0;
 double VehicleBumpForce = 2.0; // 1 = the vehicle's own launch strength (Magnesium defaults to 5)
 double VehicleBumpBoatUp = 2.0; // boats launch people this many times higher ('cheat bumps boat <n>')
+double VehicleBumpFallMinMeters = 195.0; // a vehicle landing on someone sends them up a random height
+double VehicleBumpFallMaxMeters = 345.0; // between these ('cheat bumps fall <min> <max>')
 
 namespace VehicleBump
 {
@@ -23,6 +26,8 @@ namespace VehicleBump
     const double& MinSpeedKmh = VehicleBumpMinSpeedKmh;
     const double& ForceMultiplier = VehicleBumpForce;
     const double& BoatUpMultiplier = VehicleBumpBoatUp;
+    const double& FallMinMeters = VehicleBumpFallMinMeters;
+    const double& FallMaxMeters = VehicleBumpFallMaxMeters;
 
     constexpr double KmhToCmPerSecond = 27.7777778;
     constexpr double DegreesToRadians = 0.017453292519943295;
@@ -40,6 +45,20 @@ namespace VehicleBump
     constexpr double VerticalSidePush = 0.15;       // small push out from under the vehicle
     constexpr double VerticalReach = 120.0;         // extra hull height in the direction it's moving
     constexpr double FootprintHalfLength = 260.0;   // hull when it's mostly moving up/down (not along the ground)
+
+    // landing on someone: coming down with the vehicle above them (or falling more than driving), so driving down a
+    // hill into someone still counts as a normal bump
+    constexpr double LandedOnMinHeight = 60.0;      // vehicle's center at least this far above theirs
+    constexpr double LandedOnSidePush = 150.0;      // cm/s out from under the vehicle while they fly up
+
+    // A vehicle coming down right on top of someone stops on their head (it collides with them), often before a check
+    // sees it close while still falling fast. So look further ahead the faster it falls, remember a fast fall for a
+    // moment after it stops, and move them out from under it before launching (straight up would hit the vehicle).
+    constexpr double FallLookAheadSeconds = 0.12;
+    constexpr double MaxFallLookAhead = 450.0;
+    constexpr ULONGLONG FallMemoryMs = 300;
+    constexpr double UnderVehicleMargin = 60.0;     // how far past the vehicle's edge to put them
+    constexpr double MaxMoveOutDistance = 800.0;
 
     constexpr ULONGLONG CooldownMs = 750;
     constexpr ULONGLONG PawnCacheLifetimeMs = 500;
@@ -105,6 +124,8 @@ namespace VehicleBump
         ULONGLONG LastSampleTimeMs = 0;
         ULONGLONG LastDriverMoveTimeMs = 0;
         bool bHasSample = false;
+        ULONGLONG LastFastFallMs = 0; // when it was last falling fast, and how fast
+        double LastFallSpeed = 0.0;
     };
 
     std::vector<FSafePtr<AFortPlayerPawnAthena>> PawnCache;
@@ -216,6 +237,73 @@ namespace VehicleBump
             Vertical *= Tuning.UpMultiplier;
 
         return FVector(Direction.X * Horizontal * ForceMultiplier, Direction.Y * Horizontal * ForceMultiplier, Vertical * ForceMultiplier);
+    }
+
+    // a vehicle landed on them: straight up to a random height between FallMinMeters and FallMaxMeters
+    FVector BuildLandedOnLaunchVelocity(AFortPlayerPawnAthena* Pawn, const FVector& OutDirection)
+    {
+        static std::mt19937 Random{ std::random_device{}() };
+
+        double Low = (std::max)(0.0, (std::min)(FallMinMeters, FallMaxMeters));
+        double High = (std::max)(Low, (std::max)(FallMinMeters, FallMaxMeters));
+        double Meters = Low < High ? std::uniform_real_distribution<double>(Low, High)(Random) : Low;
+
+        // the speed that reaches that height under this pawn's gravity (v = sqrt(2gh))
+        double Gravity = 980.0;
+
+        if (auto Movement = Pawn->CharacterMovement)
+        {
+            double PawnGravity = -(double)Movement->GetGravityZ();
+
+            if (std::isfinite(PawnGravity) && PawnGravity > 100.0)
+                Gravity = PawnGravity;
+        }
+
+        double Up = std::sqrt(2.0 * Gravity * Meters * 100.0);
+        return FVector(OutDirection.X * LandedOnSidePush, OutDirection.Y * LandedOnSidePush, Up);
+    }
+
+    // someone the vehicle is landing on: put them just past its nearest side, so the launch up isn't blocked by it
+    // (returns the direction they were moved, or false if they weren't under it)
+    bool MoveOutFromUnder(AFortPlayerPawnAthena* Pawn, AFortAthenaVehicle* Vehicle, FVector& OutDirection)
+    {
+        FVector Origin{}, Extent{};
+        Vehicle->GetActorBounds(true, &Origin, &Extent, false);
+
+        if (!std::isfinite(Extent.X) || !std::isfinite(Extent.Y) || Extent.X < 1.0 || Extent.Y < 1.0)
+            return false;
+
+        double Radius = Pawn->CapsuleComponent ? Pawn->CapsuleComponent->GetScaledCapsuleRadius() : 42.0;
+        FVector PawnLoc = Pawn->K2_GetActorLocation();
+
+        double Rx = PawnLoc.X - Origin.X, Ry = PawnLoc.Y - Origin.Y;
+        double Ex = Extent.X + Radius, Ey = Extent.Y + Radius;
+
+        // already clear of it
+        if (std::fabs(Rx) >= Ex || std::fabs(Ry) >= Ey)
+            return false;
+
+        double ToSideX = Ex - std::fabs(Rx), ToSideY = Ey - std::fabs(Ry);
+        double Dx = 0.0, Dy = 0.0;
+
+        if (ToSideX < ToSideY)
+            Dx = Rx >= 0.0 ? 1.0 : -1.0;
+        else
+            Dy = Ry >= 0.0 ? 1.0 : -1.0;
+
+        double Distance = (std::min)(ToSideX, ToSideY) + UnderVehicleMargin;
+
+        if (Distance > MaxMoveOutDistance)
+            return false;
+
+        FVector Target(PawnLoc.X + Dx * Distance, PawnLoc.Y + Dy * Distance, PawnLoc.Z + 10.0);
+
+        // TeleportTo nudges them to a free spot if that one's blocked, and fails if there isn't one
+        if (!Pawn->K2_TeleportTo(Target, Pawn->K2_GetActorRotation()))
+            return false;
+
+        OutDirection = FVector(Dx, Dy, 0.0);
+        return true;
     }
 
     bool IsOnCooldown(AFortPlayerPawnAthena* Pawn, ULONGLONG Now)
@@ -334,6 +422,15 @@ namespace VehicleBump
         Pawn->ForceKill(FGameplayTag{}, DriverController, Vehicle);
     }
 
+    FVehicleState* FindVehicleState(AFortAthenaVehicle* Vehicle)
+    {
+        for (auto& State : VehicleStates)
+            if (State.Vehicle.Get() == Vehicle)
+                return &State;
+
+        return nullptr;
+    }
+
     void Evaluate(AFortAthenaVehicle* Vehicle, const FVector& Location, const FVector& Velocity, ULONGLONG Now)
     {
         if (bScanInProgress)
@@ -346,13 +443,32 @@ namespace VehicleBump
         if (!std::isfinite(Speed))
             return;
 
+        const double VerticalThreshold = (std::max)(MinVerticalSpeed, MinSpeedKmh * KmhToCmPerSecond);
+
+        // it just stopped falling (maybe on someone's head): still counts as coming down, for a moment
+        bool bJustLanded = false;
+
+        if (auto State = FindVehicleState(Vehicle))
+        {
+            if (Velocity.Z <= -VerticalThreshold)
+            {
+                State->LastFastFallMs = Now;
+                State->LastFallSpeed = -Velocity.Z;
+            }
+            else if (State->LastFastFallMs && Now - State->LastFastFallMs <= FallMemoryMs)
+            {
+                VerticalSpeed = State->LastFallSpeed;
+                bJustLanded = true;
+            }
+        }
+
         const bool bGroundHit = Flat >= MinSpeedKmh * KmhToCmPerSecond;
-        const bool bVerticalHit = VerticalSpeed >= (std::max)(MinVerticalSpeed, MinSpeedKmh * KmhToCmPerSecond);
+        const bool bVerticalHit = VerticalSpeed >= VerticalThreshold;
 
         if (!bGroundHit && !bVerticalHit)
             return;
 
-        const bool bMovingDown = Velocity.Z < 0.0;
+        const bool bMovingDown = Velocity.Z < 0.0 || bJustLanded;
         const bool bMostlyVertical = VerticalSpeed > Flat;
 
         // hull orientation: where it's driving, or where it's facing when it's mostly going up/down
@@ -369,7 +485,7 @@ namespace VehicleBump
 
         double Front = bGroundHit && !bMostlyVertical ? HullFront : FootprintHalfLength;
         double Rear = bGroundHit && !bMostlyVertical ? HullRear : FootprintHalfLength;
-        double Below = HullVertical + (bVerticalHit && bMovingDown ? VerticalReach : 0.0);
+        double Below = HullVertical + (bVerticalHit && bMovingDown ? VerticalReach + (std::min)(VerticalSpeed * FallLookAheadSeconds, MaxFallLookAhead) : 0.0);
         double Above = HullVertical + (bVerticalHit && !bMovingDown ? VerticalReach : 0.0);
 
         const auto& Pawns = GetPawns(Now);
@@ -434,7 +550,16 @@ namespace VehicleBump
             if (bVerticalContact && (!bGroundContact || Flat < 50.0) && HorizontalDistance > 1.0)
                 LaunchDirection = FVector(Dx / HorizontalDistance, Dy / HorizontalDistance, 0.0);
 
-            Pawn->LaunchCharacterJump(BuildLaunchVelocity(LaunchDirection, bGroundContact ? Flat : 0.0, bVerticalContact ? VerticalSpeed : 0.0, Tuning), true, true, true, true);
+            bool bLandedOn = bVerticalContact && bMovingDown && (bMostlyVertical || Dz < -LandedOnMinHeight);
+
+            if (bLandedOn)
+                MoveOutFromUnder(Pawn, Vehicle, LaunchDirection);
+
+            auto LaunchVelocity = bLandedOn ? BuildLandedOnLaunchVelocity(Pawn, LaunchDirection)
+                                            : BuildLaunchVelocity(LaunchDirection, bGroundContact ? Flat : 0.0, bVerticalContact ? VerticalSpeed : 0.0, Tuning);
+
+            // (no fall damage when they come back down)
+            Pawn->LaunchCharacterJump(LaunchVelocity, true, true, true, true);
 
             if (bDamage)
             {
@@ -570,7 +695,10 @@ void TickVehicleBumps()
         State.LastSampleTimeMs = Now;
         State.bHasSample = true;
 
-        if (Speed > 1.0 && Speed <= MaxMeasuredSpeed)
+        // (a vehicle that just stopped dead on someone is still checked for a moment)
+        bool bJustFell = State.LastFastFallMs && Now - State.LastFastFallMs <= FallMemoryMs;
+
+        if ((Speed > 1.0 || bJustFell) && Speed <= MaxMeasuredSpeed)
             Evaluate(Vehicle, Location, Velocity, Now);
     }
 }
