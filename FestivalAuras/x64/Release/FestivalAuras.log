@@ -1,48 +1,429 @@
-[15:22:33] settings: aura Ember, 5.0 seconds, hide siphon effect 1, everyone 1, winning kill only 1, hide own map icon 1
-[15:22:33] FestivalAuras loaded
-[15:22:33] ProcessEvent hook installed (game thread 19904)
-[15:22:33] watching for siphon kills (found: cue added 1, cue executed 1, effect 1)
-[15:22:33] loaded aura 'Ember': start yes, sustain yes, stop yes
-[15:22:52] hid your own map icon (PlayerPawn_Athena_C_2147482644)
-[15:22:59] F6: aura is now BoomBox
-[15:22:59] loaded aura 'BoomBox': start yes, sustain yes, stop yes
-[15:22:59] F6: BoomBox aura on PlayerPawn_Athena_C_2147482644 for 5.0s
-[15:22:59] F6: aura is now Borealis
-[15:22:59] loaded aura 'Borealis': start yes, sustain yes, stop yes
-[15:22:59] F6: Borealis aura on PlayerPawn_Athena_C_2147482644 for 5.0s
-[15:22:59] F6: aura is now Bubbles
-[15:22:59] loaded aura 'Bubbles': start yes, sustain yes, stop yes
-[15:22:59] F6: Bubbles aura on PlayerPawn_Athena_C_2147482644 for 5.0s
-[15:22:59] F6: aura is now Comic
-[15:22:59] loaded aura 'Comic': start yes, sustain yes, stop yes
-[15:22:59] F6: Comic aura on PlayerPawn_Athena_C_2147482644 for 5.0s
-[15:23:00] F6: aura is now Confetti
-[15:23:00] loaded aura 'Confetti': start yes, sustain yes, stop yes
-[15:23:00] F6: Confetti aura on PlayerPawn_Athena_C_2147482644 for 5.0s
-[15:23:00] F6: aura is now Constellation
-[15:23:00] loaded aura 'Constellation': start yes, sustain yes, stop yes
-[15:23:00] F6: Constellation aura on PlayerPawn_Athena_C_2147482644 for 5.0s
-[15:23:01] F6: aura is now Cyber
-[15:23:01] loaded aura 'Cyber': start yes, sustain yes, stop yes
-[15:23:01] F6: Cyber aura on PlayerPawn_Athena_C_2147482644 for 5.0s
-[15:23:01] F6: aura is now DarkFlame
-[15:23:01] loaded aura 'DarkFlame': start yes, sustain yes, stop yes
-[15:23:01] F6: DarkFlame aura on PlayerPawn_Athena_C_2147482644 for 5.0s
-[15:23:02] F6: aura is now Default
-[15:23:02] loaded aura 'Default': start yes, sustain yes, stop yes
-[15:23:02] F6: Default aura on PlayerPawn_Athena_C_2147482644 for 5.0s
-[15:23:02] F6: aura is now DiamondDust
-[15:23:02] loaded aura 'DiamondDust': start yes, sustain yes, stop yes
-[15:23:02] F6: DiamondDust aura on PlayerPawn_Athena_C_2147482644 for 5.0s
-[15:23:02] F6: aura is now Electric
-[15:23:02] loaded aura 'Electric': start yes, sustain yes, stop yes
-[15:23:02] F6: Electric aura on PlayerPawn_Athena_C_2147482644 for 5.0s
-[15:23:03] F6: aura is now FallLeaves
-[15:23:03] loaded aura 'FallLeaves': start yes, sustain yes, stop yes
-[15:23:03] F6: FallLeaves aura on PlayerPawn_Athena_C_2147482644 for 5.0s
-[15:23:21] hid your own map icon (PlayerPawn_Athena_C_2147482643)
-[15:35:43] the game was won, but not by a siphon kill just before it; no aura
-[15:35:43] winning kill (the siphon came 0ms after the win): FallLeaves aura on PlayerPawn_Athena_C_2147482643 for 5.0s
-[15:41:59] hid your own map icon (PlayerPawn_Athena_C_2147482640)
-[15:42:14] hid your own map icon (PlayerPawn_Athena_C_2147482639)
-[16:12:20] hid your own map icon (PlayerPawn_Athena_C_2147482645)
+[19:38:39] settings: aura Party, 5.0 seconds, hide siphon effect 1, everyone 1, winning kill only 1, hide own map icon 1
+[19:38:39] FestivalAuras loaded
+[19:38:39] RemixConsoleCore.dll: loaded (0)
+[19:38:41] the console is running
+[19:38:41] ProcessEvent hook installed (game thread 28096)
+[19:38:41] snow hook installed
+[19:38:41] reboots hook installed
+[19:38:42] RemixClient.dll: loaded (0)
+[19:38:42] Mods tab added to the console
+[19:38:42] watching for siphon kills (found: cue added 1, cue executed 1, effect 1)
+[19:38:42] loaded aura 'Party': start yes, sustain yes, stop yes
+[19:39:04] snow: on, amount 1.00
+[19:39:04] snow: picture 103, 1043308 bytes, ready
+[19:39:04] snow: ClydeGrassSaturation was 0.005, is 1.000 now
+[19:39:04] snow: ClydeGrassBrighten was 1.350, is 2.200 now
+[19:39:04] snow: the light is made for 12:00 now, 0.00 of 2 towards night
+[19:39:06] snow: far picture T_Apollo_Terrain_Retro_HLOD0_256m_511m_L0_X-2_Y3_Diffuse is snowy now
+[19:39:06] snow: far picture T_Apollo_Terrain_Retro_HLOD0_256m_511m_L0_X-2_Y2_Diffuse is snowy now
+[19:39:06] snow: far picture T_Apollo_Terrain_Retro_HLOD0_256m_511m_L0_X-2_Y2_d6418A780_Diffuse is snowy now
+[19:39:06] snow: far picture T_Apollo_Terrain_Retro_HLOD0_256m_511m_L0_X1_Y2_Diffuse is snowy now
+[19:39:06] snow: far picture T_Apollo_Terrain_Retro_HLOD0_256m_511m_L0_X0_Y2_Diffuse is snowy now
+[19:39:06] snow: couldn't load /Game/Environments/Apollo/Foliage/Medium_Tree/Materials/M_Apollo_Medium_Tree_Trunk_2_Snow.M_Apollo_Medium_Tree_Trunk_2_Snow
+[19:39:06] snow: couldn't load /Game/Environments/Apollo/Foliage/Medium_Tree/Materials/M_Apollo_Medium_Tree_Leaves_2_Snow.M_Apollo_Medium_Tree_Leaves_2_Snow
+[19:39:06] snow: far picture T_Apollo_Terrain_Retro_HLOD0_256m_511m_L0_X-1_Y-1_Diffuse is snowy now
+[19:39:06] snow: couldn't load /Game/Environments/Apollo/Foliage/BirchTrees/Materials/M_Apollo_Birch_Tree_Large_Trunk_Snow.M_Apollo_Birch_Tree_Large_Trunk_Snow
+[19:39:07] snow: couldn't load /Game/Environments/Apollo/Foliage/RedAlder/Materials/M_RedAlder_Trunk_Snow.M_RedAlder_Trunk_Snow
+[19:39:07] snow: far picture T_Apollo_Terrain_Retro_HLOD0_256m_511m_L0_X-2_Y-1_Diffuse is snowy now
+[19:39:07] snow: couldn't load /Game/Environments/Apollo/Foliage/RedAlder/Materials/M_RedAlder2_Trunk_Snow.M_RedAlder2_Trunk_Snow
+[19:39:07] snow: picture 105, 108749 bytes, ready
+[19:39:07] snow: T_ApolloLandscapeMask in MID_Apollo_Terrain_Mat_Biome_FarmField_546 is snow now
+[19:39:07] snow: T_ApolloLandscapeBiomeMask in MID_Apollo_Terrain_Mat_Biome_FarmField_546 is snow now
+[19:39:07] snow: T_Apollo_Dirt_D_01 in MID_Apollo_Terrain_Mat_Biome_FarmField_546 is snow now
+[19:39:07] snow: T_ApolloGrass_ColorMask in MID_Apollo_Terrain_Mat_Biome_FarmField_546 is snow now
+[19:39:07] snow: T_Apollo_Grass_D_01 in MID_Apollo_Terrain_Mat_Biome_FarmField_546 is snow now
+[19:39:07] snow: T_Apollo_Scree_D_01 in MID_Apollo_Terrain_Mat_Biome_FarmField_546 is snow now
+[19:39:07] snow: T_Apollo_Sand_D_01 in MID_Apollo_Terrain_Mat_Biome_FarmField_546 is snow now
+[19:39:07] snow: far picture T_Apollo_Terrain_Retro_HLOD0_256m_511m_L0_X-1_Y-2_d6418A780_Diffuse is snowy now
+[19:39:07] snow: couldn't load /Game/Environments/Apollo/Foliage/Hedges/Material/MI_Apollo_Bush_Snow.MI_Apollo_Bush_Snow
+[19:39:07] snow: couldn't load /Clyde/Environments/Sets/LemonCart/Materials/MI_LemonCart_PalmTreeLeafs_Gold_Imposter_Snow.MI_LemonCart_PalmTreeLeafs_Gold_Imposter_Snow
+[19:39:07] snow: far picture T_Apollo_Terrain_Retro_HLOD0_256m_511m_L0_X-1_Y1_d6418A780_Diffuse is snowy now
+[19:39:07] snow: couldn't load /Game/Environments/Apollo/Foliage/BigBush/Materials/M_BigBush_LOD2_Snow.M_BigBush_LOD2_Snow
+[19:39:07] snow: couldn't load /Game/Environments/Apollo/Foliage/PineTree/Materials/M_PineTree_Large_Trunk_2_Snow.M_PineTree_Large_Trunk_2_Snow
+[19:39:07] snow: couldn't load /Game/Environments/Apollo/Foliage/PineTree/Materials/M_PineTree_Small_Trunk_Snow.M_PineTree_Small_Trunk_Snow
+[19:39:07] snow: couldn't load /Game/Environments/Apollo/Foliage/PineTree/Materials/M_PineTree_Small_Snow.M_PineTree_Small_Snow
+[19:39:07] snow: far picture T_Apollo_Terrain_Retro_HLOD0_256m_511m_L0_X-2_Y1_d6418A780_Diffuse is snowy now
+[19:39:07] snow: couldn't load /Game/Environments/Apollo/Foliage/Mountain_Pines/Materials/M_Apollo_Tree_MountainPine_Trunk_01_Snow.M_Apollo_Tree_MountainPine_Trunk_01_Snow
+[19:39:07] snow: couldn't load /Game/Environments/Apollo/Foliage/Mountain_Pines/Materials/M_Apollo_Tree_MountainPine_Trunk_B_Snow.M_Apollo_Tree_MountainPine_Trunk_B_Snow
+[19:39:07] snow: couldn't load /Clyde/Athena/Apollo/Environments/Foliage/BirchTrees/Materials/M_Apollo_Birch_Tree_Small_Trunk1_Snow.M_Apollo_Birch_Tree_Small_Trunk1_Snow
+[19:39:07] snow: couldn't load /Game/Environments/Apollo/Foliage/SwampTree_Large/Materials/M_SwampTree_Large__Trunk_2_Snow.M_SwampTree_Large__Trunk_2_Snow
+[19:39:07] snow: far picture T_Apollo_Terrain_Retro_HLOD0_256m_511m_L0_X-1_Y1_Diffuse is snowy now
+[19:39:07] snow: couldn't load /Game/ImpostorBaker/ImpostorLODs/PalmTree_C/MI_PalmTree_C_Snow.MI_PalmTree_C_Snow
+[19:39:07] snow: couldn't load /Game/ImpostorBaker/ImpostorLODs/PalmTree_A/MI_PalmTree_A_Snow.MI_PalmTree_A_Snow
+[19:39:07] snow: far picture T_Apollo_Terrain_Retro_HLOD0_256m_511m_L0_X-2_Y1_Diffuse is snowy now
+[19:39:07] snow: T_ApolloLandscapeMask in MID_LandscapeMaterialInstanceConstant_569 is snow now
+[19:39:07] snow: T_ApolloLandscapeBiomeMask in MID_LandscapeMaterialInstanceConstant_569 is snow now
+[19:39:07] snow: T_ApolloGrass_ColorMask in MID_LandscapeMaterialInstanceConstant_569 is snow now
+[19:39:07] snow: T_Apollo_Grass_D_01 in MID_LandscapeMaterialInstanceConstant_569 is snow now
+[19:39:07] snow: T_Apollo_Scree_D_01 in MID_LandscapeMaterialInstanceConstant_569 is snow now
+[19:39:07] snow: T_Apollo_Dirt_D_01 in MID_LandscapeMaterialInstanceConstant_569 is snow now
+[19:39:07] snow: T_Apollo_Sand_D_01 in MID_LandscapeMaterialInstanceConstant_569 is snow now
+[19:39:07] snow: T_Apollo_Gravel_D_01 in MID_LandscapeMaterialInstanceConstant_569 is snow now
+[19:39:07] snow: T_Apollo_Dirt_D_02 in MID_LandscapeMaterialInstanceConstant_569 is snow now
+[19:39:07] snow: T_Apollo_Forest_Floor_D_01 in MID_LandscapeMaterialInstanceConstant_569 is snow now
+[19:39:07] snow: far picture T_Apollo_Terrain_Retro_HLOD0_256m_511m_L0_X-2_Y0_Diffuse is snowy now
+[19:39:07] snow: T_Apollo_Scree_D_01 in MID_MI_BasicGrass_Lobby_619 is snow now
+[19:39:07] snow: T_ApolloGrass_ColorMask in MID_MI_BasicGrass_Lobby_619 is snow now
+[19:39:07] snow: far picture T_Apollo_Terrain_Retro_HLOD0_256m_511m_L0_X1_Y1_Diffuse is snowy now
+[19:39:07] snow: couldn't load /Game/ImpostorBaker/ImpostorLODs/PalmTree_B/MI_PalmTree_B_Snow.MI_PalmTree_B_Snow
+[19:39:07] snow: couldn't load /Clyde/Athena/Apollo/Environments/Foliage/WeepingWillow/Materials/M_Willow_Tree_Trunk_Snow.M_Willow_Tree_Trunk_Snow
+[19:39:07] snow: T_Apollo_Scree_D_01 in MID_Apollo_Terrain_Mat_Biome_Asphalt_674 is snow now
+[19:39:07] snow: T_ApolloGrass_ColorMask in MID_Apollo_Terrain_Mat_Biome_Asphalt_674 is snow now
+[19:39:07] snow: T_Apollo_Dirt_D_01 in MID_Apollo_Terrain_Mat_Biome_Asphalt_674 is snow now
+[19:39:07] snow: T_Apollo_Sand_D_01 in MID_Apollo_Terrain_Mat_Biome_Asphalt_674 is snow now
+[19:39:07] snow: far picture T_Apollo_Terrain_Retro_HLOD0_256m_511m_L0_X1_Y0_Diffuse is snowy now
+[19:39:07] snow: couldn't load /Game/Environments/Apollo/Foliage/RedAlder/Materials/M_RedAlder_UnderGrowth_Trunk_Snow.M_RedAlder_UnderGrowth_Trunk_Snow
+[19:39:07] snow: couldn't load /Game/Environments/Apollo/Foliage/RedAlder/Materials/M_RedAlder_UnderGrowth_Snow.M_RedAlder_UnderGrowth_Snow
+[19:39:07] snow: couldn't load /Game/Environments/Apollo/Foliage/BirchTrees/Materials/M_Apollo_Birch_Tree_Small_Trunk1_Snow.M_Apollo_Birch_Tree_Small_Trunk1_Snow
+[19:39:07] snow: couldn't load /Game/Environments/Asteria/Foliage/Hedges/JuniperHedges/Materials/MI_JuniperHedges_leaf_fallback_Snow.MI_JuniperHedges_leaf_fallback_Snow
+[19:39:07] snow: couldn't load /Game/Environments/Asteria/Foliage/Hedges/JuniperHedges/Materials/MI_JuniperHedges_leaf_fallback_core_Snow.MI_JuniperHedges_leaf_fallback_core_Snow
+[19:39:07] snow: T_ApolloLandscapeMask in MID_LandscapeMaterialInstanceConstant_715 is snow now
+[19:39:07] snow: T_ApolloLandscapeBiomeMask in MID_LandscapeMaterialInstanceConstant_715 is snow now
+[19:39:07] snow: T_ApolloGrass_ColorMask in MID_LandscapeMaterialInstanceConstant_715 is snow now
+[19:39:07] snow: T_Apollo_Grass_D_01 in MID_LandscapeMaterialInstanceConstant_715 is snow now
+[19:39:07] snow: T_Apollo_Scree_D_01 in MID_LandscapeMaterialInstanceConstant_715 is snow now
+[19:39:07] snow: T_Apollo_Dirt_D_01 in MID_LandscapeMaterialInstanceConstant_715 is snow now
+[19:39:07] snow: T_Apollo_Sand_D_01 in MID_LandscapeMaterialInstanceConstant_715 is snow now
+[19:39:07] snow: T_Apollo_Gravel_D_01 in MID_LandscapeMaterialInstanceConstant_715 is snow now
+[19:39:07] snow: T_Apollo_Dirt_D_02 in MID_LandscapeMaterialInstanceConstant_715 is snow now
+[19:39:07] snow: T_Apollo_Forest_Floor_D_01 in MID_LandscapeMaterialInstanceConstant_715 is snow now
+[19:39:07] snow: T_ApolloLandscapeMask in MID_LandscapeMaterialInstanceConstant_719 is snow now
+[19:39:07] snow: T_ApolloLandscapeBiomeMask in MID_LandscapeMaterialInstanceConstant_719 is snow now
+[19:39:07] snow: T_Apollo_Dirt_D_01 in MID_LandscapeMaterialInstanceConstant_719 is snow now
+[19:39:07] snow: T_Apollo_Gravel_D_01 in MID_LandscapeMaterialInstanceConstant_719 is snow now
+[19:39:07] snow: T_Apollo_Sand_D_01 in MID_LandscapeMaterialInstanceConstant_719 is snow now
+[19:39:07] snow: T_ApolloGrass_ColorMask in MID_LandscapeMaterialInstanceConstant_719 is snow now
+[19:39:07] snow: T_Apollo_Grass_D_01 in MID_LandscapeMaterialInstanceConstant_719 is snow now
+[19:39:07] snow: T_Apollo_Dirt_D_02 in MID_LandscapeMaterialInstanceConstant_719 is snow now
+[19:39:07] snow: T_Apollo_Forest_Floor_D_01 in MID_LandscapeMaterialInstanceConstant_719 is snow now
+[19:39:07] snow: T_Apollo_Swamp_Floor_D_01 in MID_LandscapeMaterialInstanceConstant_719 is snow now
+[19:39:07] snow: T_Apollo_Scree_D_01 in MID_LandscapeMaterialInstanceConstant_719 is snow now
+[19:39:07] snow: T_ApolloLandscapeMask in MID_LandscapeMaterialInstanceConstant_731 is snow now
+[19:39:07] snow: T_ApolloLandscapeBiomeMask in MID_LandscapeMaterialInstanceConstant_731 is snow now
+[19:39:07] snow: T_Apollo_Dirt_D_01 in MID_LandscapeMaterialInstanceConstant_731 is snow now
+[19:39:07] snow: T_Apollo_Gravel_D_01 in MID_LandscapeMaterialInstanceConstant_731 is snow now
+[19:39:07] snow: T_Apollo_Sand_D_01 in MID_LandscapeMaterialInstanceConstant_731 is snow now
+[19:39:07] snow: T_ApolloGrass_ColorMask in MID_LandscapeMaterialInstanceConstant_731 is snow now
+[19:39:07] snow: T_Apollo_Grass_D_01 in MID_LandscapeMaterialInstanceConstant_731 is snow now
+[19:39:07] snow: T_Apollo_Dirt_D_02 in MID_LandscapeMaterialInstanceConstant_731 is snow now
+[19:39:07] snow: T_Apollo_Forest_Floor_D_01 in MID_LandscapeMaterialInstanceConstant_731 is snow now
+[19:39:07] snow: T_Apollo_Scree_D_01 in MID_LandscapeMaterialInstanceConstant_731 is snow now
+[19:39:07] snow: T_ApolloLandscapeMask in MID_M_Biome_Mountains_SwampBlend_v2_739 is snow now
+[19:39:07] snow: T_ApolloLandscapeBiomeMask in MID_M_Biome_Mountains_SwampBlend_v2_739 is snow now
+[19:39:07] snow: T_Apollo_Dirt_D_01 in MID_M_Biome_Mountains_SwampBlend_v2_739 is snow now
+[19:39:07] snow: T_Apollo_Gravel_D_01 in MID_M_Biome_Mountains_SwampBlend_v2_739 is snow now
+[19:39:07] snow: T_Apollo_Sand_D_01 in MID_M_Biome_Mountains_SwampBlend_v2_739 is snow now
+[19:39:07] snow: T_ApolloGrass_ColorMask in MID_M_Biome_Mountains_SwampBlend_v2_739 is snow now
+[19:39:07] snow: T_Apollo_Grass_D_01 in MID_M_Biome_Mountains_SwampBlend_v2_739 is snow now
+[19:39:07] snow: T_Apollo_Dirt_D_02 in MID_M_Biome_Mountains_SwampBlend_v2_739 is snow now
+[19:39:07] snow: T_Apollo_Forest_Floor_D_01 in MID_M_Biome_Mountains_SwampBlend_v2_739 is snow now
+[19:39:07] snow: T_Apollo_Scree_D_01 in MID_M_Biome_Mountains_SwampBlend_v2_739 is snow now
+[19:39:07] snow: T_Apollo_Swamp_Floor_D_01 in MID_M_Biome_Mountains_SwampBlend_v2_739 is snow now
+[19:39:07] snow: T_ApolloLandscapeMask in MID_LandscapeMaterialInstanceConstant_740 is snow now
+[19:39:07] snow: T_ApolloLandscapeBiomeMask in MID_LandscapeMaterialInstanceConstant_740 is snow now
+[19:39:07] snow: T_Apollo_Dirt_D_01 in MID_LandscapeMaterialInstanceConstant_740 is snow now
+[19:39:07] snow: T_Apollo_Gravel_D_01 in MID_LandscapeMaterialInstanceConstant_740 is snow now
+[19:39:07] snow: T_Apollo_Sand_D_01 in MID_LandscapeMaterialInstanceConstant_740 is snow now
+[19:39:07] snow: T_ApolloGrass_ColorMask in MID_LandscapeMaterialInstanceConstant_740 is snow now
+[19:39:07] snow: T_Apollo_Grass_D_01 in MID_LandscapeMaterialInstanceConstant_740 is snow now
+[19:39:07] snow: T_Apollo_Dirt_D_02 in MID_LandscapeMaterialInstanceConstant_740 is snow now
+[19:39:07] snow: T_Apollo_Forest_Floor_D_01 in MID_LandscapeMaterialInstanceConstant_740 is snow now
+[19:39:07] snow: T_Apollo_Scree_D_01 in MID_LandscapeMaterialInstanceConstant_740 is snow now
+[19:39:07] snow: T_ApolloLandscapeMask in MID_LandscapeMaterialInstanceConstant_744 is snow now
+[19:39:07] snow: T_ApolloLandscapeBiomeMask in MID_LandscapeMaterialInstanceConstant_744 is snow now
+[19:39:07] snow: T_ApolloGrass_ColorMask in MID_LandscapeMaterialInstanceConstant_744 is snow now
+[19:39:07] snow: T_Apollo_Grass_D_01 in MID_LandscapeMaterialInstanceConstant_744 is snow now
+[19:39:07] snow: T_Apollo_Scree_D_01 in MID_LandscapeMaterialInstanceConstant_744 is snow now
+[19:39:07] snow: T_Apollo_Dirt_D_01 in MID_LandscapeMaterialInstanceConstant_744 is snow now
+[19:39:07] snow: T_Apollo_Sand_D_01 in MID_LandscapeMaterialInstanceConstant_744 is snow now
+[19:39:07] snow: T_Apollo_Gravel_D_01 in MID_LandscapeMaterialInstanceConstant_744 is snow now
+[19:39:07] snow: T_Apollo_Dirt_D_02 in MID_LandscapeMaterialInstanceConstant_744 is snow now
+[19:39:07] snow: T_Apollo_Forest_Floor_D_01 in MID_LandscapeMaterialInstanceConstant_744 is snow now
+[19:39:07] snow: T_TRV_Grass_01_D in MID_LandscapeMaterialInstanceConstant_744 is snow now
+[19:39:07] snow: T_ApolloLandscapeMask in MID_LandscapeMaterialInstanceConstant_756 is snow now
+[19:39:07] snow: T_ApolloLandscapeBiomeMask in MID_LandscapeMaterialInstanceConstant_756 is snow now
+[19:39:07] snow: T_ApolloGrass_ColorMask in MID_LandscapeMaterialInstanceConstant_756 is snow now
+[19:39:07] snow: T_Apollo_Grass_D_01 in MID_LandscapeMaterialInstanceConstant_756 is snow now
+[19:39:07] snow: T_Apollo_Scree_D_01 in MID_LandscapeMaterialInstanceConstant_756 is snow now
+[19:39:07] snow: T_Apollo_Dirt_D_01 in MID_LandscapeMaterialInstanceConstant_756 is snow now
+[19:39:07] snow: T_Apollo_Sand_D_01 in MID_LandscapeMaterialInstanceConstant_756 is snow now
+[19:39:07] snow: T_Apollo_Gravel_D_01 in MID_LandscapeMaterialInstanceConstant_756 is snow now
+[19:39:07] snow: T_Apollo_Dirt_D_02 in MID_LandscapeMaterialInstanceConstant_756 is snow now
+[19:39:07] snow: T_Apollo_Forest_Floor_D_01 in MID_LandscapeMaterialInstanceConstant_756 is snow now
+[19:39:07] snow: T_Artemis_Frontier_Moss_01_D in MID_LandscapeMaterialInstanceConstant_756 is snow now
+[19:39:07] snow: far picture T_Apollo_Terrain_Retro_HLOD0_256m_511m_L0_X0_Y1_Diffuse is snowy now
+[19:39:07] snow: far picture T_Apollo_Terrain_Retro_HLOD0_256m_511m_L0_X4_Y3_Diffuse is snowy now
+[19:39:07] snow: the far ground RVT_Apollo_Landscape is painted with snow now
+[19:39:07] snow: the far ground RVT_Apollo_LobbyIsland is painted with snow now
+[19:39:07] snow: the far ground RVT_Apollo_Landscape_Shark is painted with snow now
+[19:39:07] snow: far picture T_Apollo_Terrain_Retro_HLOD0_256m_511m_L0_X0_Y1_d6418A780_Diffuse is snowy now
+[19:39:07] snow: far picture T_Apollo_Terrain_Retro_HLOD0_256m_511m_L0_X0_Y1_d659A9D0A_Diffuse is snowy now
+[19:39:07] snow: far picture T_Apollo_Terrain_Retro_HLOD0_256m_511m_L0_X0_Y-1_d4139BE64_Diffuse is snowy now
+[19:39:08] snow: far picture T_Apollo_Terrain_Retro_HLOD0_256m_511m_L0_X2_Y3_d6418A780_Diffuse is snowy now
+[19:39:08] snow: far picture T_Apollo_Terrain_Retro_HLOD0_256m_511m_L0_X3_Y3_d6418A780_Diffuse is snowy now
+[19:39:08] snow: far picture T_Apollo_Terrain_Retro_HLOD0_256m_511m_L0_X4_Y1_d659A9D0A_Diffuse is snowy now
+[19:39:08] snow: couldn't load /Game/ImpostorBaker/ImpostorLODs/PalmTree_06c/MI_PalmTreec_01_Snow.MI_PalmTreec_01_Snow
+[19:39:08] snow: couldn't load /Game/ImpostorBaker/ImpostorLODs/PalmTree_06/MI_PalmTree_01_Snow.MI_PalmTree_01_Snow
+[19:39:08] snow: T_Apollo_Scree_D_01 in MID_MI_BasicGrass_JuiceGrass_1330 is snow now
+[19:39:08] snow: T_ApolloGrass_ColorMask in MID_MI_BasicGrass_JuiceGrass_1330 is snow now
+[19:39:08] snow: T_ApolloLandscapeMask in MID_MI_BasicGrass_JuiceGrass_1330 is snow now
+[19:39:08] snow: T_ApolloLandscapeBiomeMask in MID_MI_BasicGrass_JuiceGrass_1330 is snow now
+[19:39:08] snow: T_Apollo_Grass_D_01 in MID_MI_BasicGrass_JuiceGrass_1330 is snow now
+[19:39:08] snow: T_Helios_Sand_01_D in MID_MI_Apollo_Basic_grass_Nanite_1333 is snow now
+[19:39:08] snow: T_Apollo_Scree_D_01 in MID_MI_Apollo_Swamp_Reeds_1339 is snow now
+[19:39:08] snow: T_ApolloGrass_ColorMask in MID_MI_Apollo_Swamp_Reeds_1339 is snow now
+[19:39:08] snow: T_ApolloLandscapeMask in MID_MI_Apollo_Swamp_Reeds_1339 is snow now
+[19:39:08] snow: T_ApolloLandscapeBiomeMask in MID_MI_Apollo_Swamp_Reeds_1339 is snow now
+[19:39:08] snow: T_Apollo_Grass_D_01 in MID_MI_Apollo_Swamp_Reeds_1339 is snow now
+[19:39:08] snow: T_Apollo_Scree_D_01 in MID_MI_Apollo_Swamp_Reeds_2_Nanite_1340 is snow now
+[19:39:08] snow: T_ApolloGrass_ColorMask in MID_MI_Apollo_Swamp_Reeds_2_Nanite_1340 is snow now
+[19:39:08] snow: T_ApolloLandscapeMask in MID_MI_Apollo_Swamp_Reeds_2_Nanite_1340 is snow now
+[19:39:08] snow: T_ApolloLandscapeBiomeMask in MID_MI_Apollo_Swamp_Reeds_2_Nanite_1340 is snow now
+[19:39:08] snow: T_Apollo_Grass_D_01 in MID_MI_Apollo_Swamp_Reeds_2_Nanite_1340 is snow now
+[19:39:08] snow: far picture T_Apollo_Terrain_Retro_HLOD0_256m_511m_L0_X3_Y-3_d6418A780_Diffuse is snowy now
+[19:39:08] snow: T_ApolloLandscapeMask in MID_LandscapeMaterialInstanceConstant_1353 is snow now
+[19:39:08] snow: T_ApolloLandscapeBiomeMask in MID_LandscapeMaterialInstanceConstant_1353 is snow now
+[19:39:08] snow: T_ApolloGrass_ColorMask in MID_LandscapeMaterialInstanceConstant_1353 is snow now
+[19:39:08] snow: T_Apollo_Grass_D_01 in MID_LandscapeMaterialInstanceConstant_1353 is snow now
+[19:39:08] snow: T_Apollo_Scree_D_01 in MID_LandscapeMaterialInstanceConstant_1353 is snow now
+[19:39:08] snow: T_Apollo_Dirt_D_01 in MID_LandscapeMaterialInstanceConstant_1353 is snow now
+[19:39:08] snow: T_Apollo_Sand_D_01 in MID_LandscapeMaterialInstanceConstant_1353 is snow now
+[19:39:08] snow: T_Apollo_Gravel_D_01 in MID_LandscapeMaterialInstanceConstant_1353 is snow now
+[19:39:08] snow: T_Apollo_Dirt_D_02 in MID_LandscapeMaterialInstanceConstant_1353 is snow now
+[19:39:08] snow: T_Apollo_Forest_Floor_D_01 in MID_LandscapeMaterialInstanceConstant_1353 is snow now
+[19:39:08] snow: far picture T_Apollo_Terrain_Retro_MainGrid_L0_X13_Y-14_dBBD47362_Diffuse is snowy now
+[19:39:08] snow: on 285 ground tiles, 15 kinds of growing grass, 435 models, 3865 single trees, bushes and cliffs, and 2 maps. 3 bushes got Christmas lights
+[19:39:08] snow: far picture T_Apollo_Terrain_Retro_HLOD0_256m_511m_L0_X0_Y-4_dFC26ED83_Diffuse is snowy now
+[19:39:08] snow: far picture T_Apollo_Terrain_Retro_HLOD0_256m_511m_L0_X4_Y-2_d6418A780_Diffuse is snowy now
+[19:39:08] snow: far picture T_Apollo_Terrain_Retro_HLOD0_256m_511m_L0_X2_Y-1_d4139BE64_Diffuse is snowy now
+[19:39:08] snow: far picture T_Apollo_Terrain_Retro_HLOD0_256m_511m_L0_X3_Y-1_d4139BE64_Diffuse is snowy now
+[19:39:08] snow: far picture T_Apollo_Terrain_Retro_HLOD0_256m_511m_L0_X2_Y0_d6418A780_Diffuse is snowy now
+[19:39:08] snow: far picture T_Apollo_Terrain_Retro_HLOD0_256m_511m_L0_X0_Y-4_d4139BE64_Diffuse is snowy now
+[19:39:08] snow: far picture T_Apollo_Terrain_Retro_HLOD0_256m_511m_L0_X2_Y-1_Diffuse is snowy now
+[19:39:08] snow: far picture T_Apollo_Terrain_Retro_HLOD0_256m_511m_L0_X4_Y1_Diffuse is snowy now
+[19:39:08] snow: far picture T_Apollo_Terrain_Retro_HLOD0_256m_511m_L0_X3_Y1_Diffuse is snowy now
+[19:39:09] snow: far picture T_Apollo_Terrain_Retro_HLOD0_256m_511m_L0_X0_Y-1_Diffuse is snowy now
+[19:39:09] snow: the light is made for 16:00 now, 0.33 of 2 towards night
+[19:39:09] snow: far picture T_Apollo_Terrain_Retro_HLOD0_256m_511m_L0_X0_Y-4_Diffuse is snowy now
+[19:39:09] snow: far picture T_Apollo_Terrain_Retro_HLOD0_256m_511m_L0_X0_Y-3_Diffuse is snowy now
+[19:39:09] snow: far picture T_Apollo_Terrain_Retro_HLOD0_256m_511m_L0_X-1_Y-5_dC12CA057_Diffuse is snowy now
+[19:39:09] snow: far picture T_Apollo_Terrain_Retro_HLOD0_256m_511m_L0_X-2_Y4_d8510EA3A_Diffuse is snowy now
+[19:39:09] snow: far picture T_Apollo_Terrain_Retro_HLOD0_256m_511m_L0_X-1_Y4_d8510EA3A_Diffuse is snowy now
+[19:39:09] snow: far picture T_Apollo_Terrain_Retro_HLOD0_256m_511m_L0_X4_Y4_dE9C4B403_Diffuse is snowy now
+[19:39:09] snow: far picture T_Apollo_Terrain_Retro_HLOD0_256m_511m_L0_X0_Y-3_d8510EA3A_Diffuse is snowy now
+[19:39:09] snow: far picture T_Apollo_Terrain_Retro_HLOD0_256m_511m_L0_X-1_Y0_d8510EA3A_Diffuse is snowy now
+[19:39:09] snow: far picture T_Apollo_Terrain_Retro_HLOD0_256m_511m_L0_X3_Y-3_dD1A93AE5_Diffuse is snowy now
+[19:39:09] snow: far picture T_Apollo_Terrain_Retro_HLOD0_256m_511m_L0_X4_Y-4_dD1A93AE5_Diffuse is snowy now
+[19:39:09] snow: far picture T_Apollo_Terrain_Retro_HLOD0_256m_511m_L0_X-3_Y1_Diffuse is snowy now
+[19:39:09] snow: far picture T_Apollo_Terrain_Retro_HLOD0_256m_511m_L0_X-4_Y1_Diffuse is snowy now
+[19:39:10] snow: far picture T_Apollo_Terrain_Retro_HLOD0_256m_511m_L0_X-4_Y0_Diffuse is snowy now
+[19:39:10] snow: far picture T_Apollo_Terrain_Retro_HLOD0_256m_511m_L0_X-3_Y-1_Diffuse is snowy now
+[19:39:10] snow: far picture T_Apollo_Terrain_Retro_HLOD0_256m_511m_L0_X1_Y4_Diffuse is snowy now
+[19:39:10] snow: far picture T_Apollo_Terrain_Retro_HLOD0_256m_511m_L0_X-3_Y3_d6418A780_Diffuse is snowy now
+[19:39:10] snow: far picture T_Apollo_Terrain_Retro_HLOD0_256m_511m_L0_X-3_Y2_Diffuse is snowy now
+[19:39:10] snow: far picture T_Apollo_Terrain_Retro_HLOD0_256m_511m_L0_X-2_Y4_Diffuse is snowy now
+[19:39:10] snow: far picture T_Apollo_Terrain_Retro_HLOD0_256m_511m_L0_X-4_Y1_d659A9D0A_Diffuse is snowy now
+[19:39:10] snow: far picture T_Apollo_Terrain_Retro_HLOD0_256m_511m_L0_X-5_Y3_Diffuse is snowy now
+[19:39:10] snow: far picture T_Apollo_Terrain_Retro_HLOD0_256m_511m_L0_X2_Y5_Diffuse is snowy now
+[19:39:10] hid your own map icon (PlayerPawn_Athena_C_2147482644)
+[19:39:10] snow: far picture T_Apollo_Terrain_Retro_HLOD0_256m_511m_L0_X-1_Y-3_Diffuse is snowy now
+[19:39:10] snow: far picture T_Apollo_Terrain_Retro_HLOD0_256m_511m_L0_X-1_Y-4_Diffuse is snowy now
+[19:39:31] frames: 41 a second, slowest 1028 ms. Snow: 1.23 ms a frame, slowest 72 ms. Memory free: 0.5 GB
+[19:39:36] hid your own map icon (PlayerPawn_Athena_C_2147482643)
+[19:39:42] snow: far picture T_Apollo_Terrain_Retro_MainGrid_L0_X-2_Y-2_Diffuse is snowy now
+[19:39:42] snow: couldn't load /Game/Environments/Apollo/Sets/Agency/Props/Materials/M_Agency_Planter_01_Snow.M_Agency_Planter_01_Snow
+[19:39:42] snow: far picture T_Apollo_Terrain_Retro_MainGrid_L0_X-3_Y-2_Diffuse is snowy now
+[19:39:42] snow: far picture T_Apollo_Terrain_Retro_MainGrid_L0_X-2_Y0_d8510EA3A_Diffuse is snowy now
+[19:39:43] snow: far picture T_Apollo_Terrain_Retro_MainGrid_L0_X-3_Y1_Diffuse is snowy now
+[19:39:43] snow: far picture T_Apollo_Terrain_Retro_MainGrid_L0_X-4_Y3_Diffuse is snowy now
+[19:39:43] snow: far picture T_Apollo_Terrain_Retro_MainGrid_L0_X-1_Y3_Diffuse is snowy now
+[19:39:43] snow: far picture T_Apollo_Terrain_Retro_MainGrid_L0_X-2_Y2_d6418A780_Diffuse is snowy now
+[19:39:43] snow: far picture T_Apollo_Terrain_Retro_MainGrid_L0_X-2_Y3_d6418A780_Diffuse is snowy now
+[19:39:43] snow: far picture T_Apollo_Terrain_Retro_MainGrid_L0_X-6_Y-1_Diffuse is snowy now
+[19:39:43] snow: far picture T_Apollo_Terrain_Retro_MainGrid_L0_X-7_Y2_d659A9D0A_Diffuse is snowy now
+[19:39:43] snow: far picture T_Apollo_Terrain_Retro_MainGrid_L0_X-7_Y2_Diffuse is snowy now
+[19:39:43] snow: far picture T_Apollo_Terrain_Retro_MainGrid_L0_X-4_Y3_d6418A780_Diffuse is snowy now
+[19:39:43] snow: far picture T_Apollo_Terrain_Retro_MainGrid_L0_X-7_Y1_Diffuse is snowy now
+[19:39:43] snow: far picture T_Apollo_Terrain_Retro_MainGrid_L0_X-6_Y3_Diffuse is snowy now
+[19:39:44] snow: far picture T_Apollo_Terrain_Retro_MainGrid_L0_X-6_Y2_Diffuse is snowy now
+[19:39:44] snow: far picture T_Apollo_Terrain_Retro_MainGrid_L0_X1_Y-1_Diffuse is snowy now
+[19:39:44] snow: far picture T_Apollo_Terrain_Retro_MainGrid_L0_X1_Y-2_Diffuse is snowy now
+[19:39:44] snow: on 0 ground tiles, 0 kinds of growing grass, 14 models, 203 single trees, bushes and cliffs, and 0 maps. 2 bushes got Christmas lights
+[19:39:44] snow: far picture T_Apollo_Terrain_Retro_MainGrid_L0_X-2_Y-6_Diffuse is snowy now
+[19:39:44] snow: far picture T_Apollo_Terrain_Retro_MainGrid_L0_X-1_Y-6_Diffuse is snowy now
+[19:39:44] snow: far picture T_Apollo_Terrain_Retro_MainGrid_L0_X0_Y1_d491EB1EC_Diffuse is snowy now
+[19:39:45] snow: far picture T_Apollo_Terrain_Retro_MainGrid_L0_X-2_Y-4_d6418A780_Diffuse is snowy now
+[19:39:45] snow: far picture T_Apollo_Terrain_Retro_MainGrid_L0_X-2_Y-5_d6418A780_Diffuse is snowy now
+[19:39:50] snow: far picture T_Apollo_Terrain_Retro_MainGrid_L0_X1_Y-3_Diffuse is snowy now
+[19:39:50] snow: the light is made for 17:00 now, 0.67 of 2 towards night
+[19:39:56] snow: far picture T_Apollo_Terrain_Retro_MainGrid_L0_X1_Y-6_d6418A780_Diffuse is snowy now
+[19:39:56] snow: far picture T_Apollo_Terrain_Retro_MainGrid_L0_X1_Y-2_d4139BE64_Diffuse is snowy now
+[19:40:01] frames: 50 a second, slowest 96 ms. Snow: 0.43 ms a frame, slowest 8 ms. Memory free: 0.7 GB
+[19:40:02] snow: far picture T_Apollo_Terrain_Retro_MainGrid_L0_X1_Y2_d6418A780_Diffuse is snowy now
+[19:40:02] snow: far picture T_Apollo_Terrain_Retro_MainGrid_L0_X0_Y3_d6418A780_Diffuse is snowy now
+[19:40:02] snow: far picture T_Apollo_Terrain_Retro_MainGrid_L0_X0_Y2_d6418A780_Diffuse is snowy now
+[19:40:02] snow: far picture T_Apollo_Terrain_Retro_MainGrid_L0_X2_Y-2_Diffuse is snowy now
+[19:40:02] snow: far picture T_Apollo_Terrain_Retro_MainGrid_L0_X2_Y-1_d6418A780_Diffuse is snowy now
+[19:40:02] snow: far picture T_Apollo_Terrain_Retro_MainGrid_L0_X0_Y3_Diffuse is snowy now
+[19:40:22] snow: on 0 ground tiles, 0 kinds of growing grass, 3 models, 60 single trees, bushes and cliffs, and 0 maps. 0 bushes got Christmas lights
+[19:40:31] frames: 34 a second, slowest 2603 ms. Snow: 0.40 ms a frame, slowest 23 ms. Memory free: 0.5 GB
+[19:40:47] snow: the light is made for 18:00 now, 1.00 of 2 towards night
+[19:41:00] snow: on 0 ground tiles, 0 kinds of growing grass, 1 models, 1 single trees, bushes and cliffs, and 0 maps. 0 bushes got Christmas lights
+[19:41:01] frames: 42 a second, slowest 521 ms. Snow: 0.36 ms a frame, slowest 1 ms. Memory free: 3.6 GB
+[19:41:22] snow: far picture T_Apollo_Terrain_Retro_MainGrid_L0_X0_Y-6_Diffuse is snowy now
+[19:41:31] snow: on 0 ground tiles, 0 kinds of growing grass, 0 models, 1 single trees, bushes and cliffs, and 0 maps. 0 bushes got Christmas lights
+[19:41:31] frames: 73 a second, slowest 60 ms. Snow: 0.35 ms a frame, slowest 6 ms. Memory free: 3.4 GB
+[19:41:42] snow: the light is made for 19:00 now, 1.33 of 2 towards night
+[19:42:01] frames: 64 a second, slowest 92 ms. Snow: 0.35 ms a frame, slowest 1 ms. Memory free: 3.0 GB
+[19:42:03] snow: on 0 ground tiles, 0 kinds of growing grass, 0 models, 1 single trees, bushes and cliffs, and 0 maps. 0 bushes got Christmas lights
+[19:42:08] snow: far picture T_Apollo_Terrain_Retro_MainGrid_L0_X-1_Y-8_d6418A780_Diffuse is snowy now
+[19:42:08] snow: far picture T_Apollo_Terrain_Retro_MainGrid_L0_X-1_Y-7_Diffuse is snowy now
+[19:42:11] snow: far picture T_Apollo_Terrain_Retro_MainGrid_L0_X1_Y-6_d8510EA3A_Diffuse is snowy now
+[19:42:19] snow: far picture T_Apollo_Terrain_Retro_MainGrid_L0_X0_Y-7_Diffuse is snowy now
+[19:42:19] snow: far picture T_Apollo_Terrain_Retro_MainGrid_L0_X3_Y-5_Diffuse is snowy now
+[19:42:21] snow: far picture T_Apollo_Terrain_Retro_MainGrid_L0_X0_Y-7_d6418A780_Diffuse is snowy now
+[19:42:31] frames: 72 a second, slowest 69 ms. Snow: 0.37 ms a frame, slowest 4 ms. Memory free: 2.8 GB
+[19:42:32] snow: couldn't load /Game/Environments/Apollo/Foliage/Hedges/Material/MI_Apollo_Bush_Animal_Snow.MI_Apollo_Bush_Animal_Snow
+[19:42:36] snow: on 0 ground tiles, 0 kinds of growing grass, 11 models, 263 single trees, bushes and cliffs, and 0 maps. 56 bushes got Christmas lights
+[19:42:38] snow: the light is made for 20:00 now, 1.67 of 2 towards night
+[19:42:57] snow: far picture T_Apollo_Terrain_Retro_MainGrid_L0_X2_Y3_Diffuse is snowy now
+[19:42:57] snow: far picture T_Apollo_Terrain_Retro_MainGrid_L0_X3_Y3_Diffuse is snowy now
+[19:42:57] snow: far picture T_Apollo_Terrain_Retro_MainGrid_L0_X4_Y-2_Diffuse is snowy now
+[19:42:58] snow: far picture T_Apollo_Terrain_Retro_MainGrid_L0_X5_Y-1_d4139BE64_Diffuse is snowy now
+[19:42:58] snow: far picture T_Apollo_Terrain_Retro_MainGrid_L0_X4_Y-1_d4139BE64_Diffuse is snowy now
+[19:42:58] snow: far picture T_Apollo_Terrain_Retro_MainGrid_L0_X4_Y-2_d4139BE64_Diffuse is snowy now
+[19:42:58] snow: far picture T_Apollo_Terrain_Retro_MainGrid_L0_X5_Y-2_d4139BE64_Diffuse is snowy now
+[19:42:58] snow: far picture T_Apollo_Terrain_Retro_MainGrid_L0_X4_Y0_d6418A780_Diffuse is snowy now
+[19:43:01] frames: 71 a second, slowest 79 ms. Snow: 0.37 ms a frame, slowest 4 ms. Memory free: 2.5 GB
+[19:43:13] snow: on 0 ground tiles, 0 kinds of growing grass, 0 models, 79 single trees, bushes and cliffs, and 0 maps. 1 bushes got Christmas lights
+[19:43:31] frames: 36 a second, slowest 72 ms. Snow: 0.36 ms a frame, slowest 1 ms. Memory free: 2.2 GB
+[19:43:32] snow: the light is made for 21:00 now, 2.00 of 2 towards night
+[19:43:49] snow: on 0 ground tiles, 0 kinds of growing grass, 0 models, 1 single trees, bushes and cliffs, and 0 maps. 0 bushes got Christmas lights
+[19:43:54] snow: far picture T_Apollo_Terrain_Retro_MainGrid_L0_X6_Y1_d6418A780_Diffuse is snowy now
+[19:43:54] snow: far picture T_Apollo_Terrain_Retro_MainGrid_L0_X7_Y0_d6418A780_Diffuse is snowy now
+[19:43:55] snow: far picture T_Apollo_Terrain_Retro_MainGrid_L0_X6_Y-1_d4139BE64_Diffuse is snowy now
+[19:43:55] snow: far picture T_Apollo_Terrain_Retro_MainGrid_L0_X6_Y-2_d4139BE64_Diffuse is snowy now
+[19:43:59] snow: far picture T_Apollo_Terrain_Retro_MainGrid_L0_X7_Y-2_Diffuse is snowy now
+[19:43:59] snow: far picture T_Apollo_Terrain_Retro_MainGrid_L0_X6_Y-5_d6418A780_Diffuse is snowy now
+[19:44:01] frames: 46 a second, slowest 82 ms. Snow: 0.38 ms a frame, slowest 6 ms. Memory free: 2.0 GB
+[19:44:23] snow: far picture T_Apollo_Terrain_Retro_MainGrid_L0_X7_Y2_Diffuse is snowy now
+[19:44:23] snow: on 0 ground tiles, 0 kinds of growing grass, 2 models, 223 single trees, bushes and cliffs, and 0 maps. 109 bushes got Christmas lights
+[19:44:26] snow: far picture T_Apollo_Terrain_Retro_MainGrid_L0_X8_Y-3_Diffuse is snowy now
+[19:44:27] snow: the light is made for 22:00 now, 2.00 of 2 towards night
+[19:44:31] frames: 63 a second, slowest 1165 ms. Snow: 0.37 ms a frame, slowest 4 ms. Memory free: 3.1 GB
+[19:44:32] snow: far picture T_Apollo_Terrain_Retro_MainGrid_L0_X8_Y2_Diffuse is snowy now
+[19:44:32] snow: far picture T_Apollo_Terrain_Retro_MainGrid_L0_X8_Y3_Diffuse is snowy now
+[19:44:35] snow: far picture T_Apollo_Terrain_Retro_MainGrid_L0_X8_Y2_d659A9D0A_Diffuse is snowy now
+[19:44:39] snow: far picture T_Apollo_Terrain_Retro_MainGrid_L0_X3_Y4_d4139BE64_Diffuse is snowy now
+[19:44:39] snow: far picture T_Apollo_Terrain_Retro_MainGrid_L0_X2_Y4_Diffuse is snowy now
+[19:44:39] snow: far picture T_Apollo_Terrain_Retro_MainGrid_L0_X3_Y4_Diffuse is snowy now
+[19:44:39] snow: far picture T_Apollo_Terrain_Retro_MainGrid_L0_X2_Y5_Diffuse is snowy now
+[19:44:47] snow: far picture T_Apollo_Terrain_Retro_MainGrid_L0_X1_Y5_Diffuse is snowy now
+[19:44:52] snow: far picture T_Apollo_Terrain_Retro_MainGrid_L0_X6_Y7_d6418A780_Diffuse is snowy now
+[19:44:52] snow: far picture T_Apollo_Terrain_Retro_MainGrid_L0_X5_Y6_d6418A780_Diffuse is snowy now
+[19:44:52] snow: far picture T_Apollo_Terrain_Retro_MainGrid_L0_X2_Y7_Diffuse is snowy now
+[19:44:59] snow: on 0 ground tiles, 0 kinds of growing grass, 5 models, 352 single trees, bushes and cliffs, and 0 maps. 53 bushes got Christmas lights
+[19:45:01] frames: 66 a second, slowest 85 ms. Snow: 0.38 ms a frame, slowest 4 ms. Memory free: 3.1 GB
+[19:45:19] snow: far picture T_Apollo_Terrain_Retro_MainGrid_L0_X4_Y8_Diffuse is snowy now
+[19:45:19] snow: far picture T_Apollo_Terrain_Retro_MainGrid_L0_X2_Y9_Diffuse is snowy now
+[19:45:19] snow: far picture T_Apollo_Terrain_Retro_MainGrid_L0_X2_Y8_Diffuse is snowy now
+[19:45:22] snow: the light is made for 23:00 now, 2.00 of 2 towards night
+[19:45:31] frames: 49 a second, slowest 75 ms. Snow: 0.38 ms a frame, slowest 4 ms. Memory free: 0.7 GB
+[19:45:39] snow: on 0 ground tiles, 0 kinds of growing grass, 0 models, 31 single trees, bushes and cliffs, and 0 maps. 2 bushes got Christmas lights
+[19:46:01] frames: 42 a second, slowest 122 ms. Snow: 0.38 ms a frame, slowest 1 ms. Memory free: 1.7 GB
+[19:46:05] snow: far picture T_Apollo_Terrain_Retro_MainGrid_L0_X0_Y9_Diffuse is snowy now
+[19:46:11] snow: on 0 ground tiles, 0 kinds of growing grass, 0 models, 23 single trees, bushes and cliffs, and 0 maps. 0 bushes got Christmas lights
+[19:46:17] snow: the light is made for 0:00 now, 2.00 of 2 towards night
+[19:46:31] frames: 60 a second, slowest 99 ms. Snow: 0.37 ms a frame, slowest 5 ms. Memory free: 0.6 GB
+[19:46:32] snow: far picture T_Apollo_Terrain_Retro_MainGrid_L0_X-1_Y9_d8510EA3A_Diffuse is snowy now
+[19:46:41] snow: on 0 ground tiles, 0 kinds of growing grass, 0 models, 29 single trees, bushes and cliffs, and 0 maps. 7 bushes got Christmas lights
+[19:46:49] snow: far picture T_Apollo_Terrain_Retro_MainGrid_L0_X-3_Y7_Diffuse is snowy now
+[19:46:49] snow: far picture T_Apollo_Terrain_Retro_MainGrid_L0_X-4_Y7_Diffuse is snowy now
+[19:46:49] snow: far picture T_Apollo_Terrain_Retro_MainGrid_L0_X-3_Y6_Diffuse is snowy now
+[19:46:49] snow: far picture T_Apollo_Terrain_Retro_MainGrid_L0_X-4_Y5_d6418A780_Diffuse is snowy now
+[19:46:51] snow: far picture T_Apollo_Terrain_Retro_MainGrid_L0_X-3_Y5_Diffuse is snowy now
+[19:46:51] snow: far picture T_Apollo_Terrain_Retro_MainGrid_L0_X-4_Y4_Diffuse is snowy now
+[19:46:51] snow: far picture T_Apollo_Terrain_Retro_MainGrid_L0_X-4_Y5_Diffuse is snowy now
+[19:46:52] snow: far picture T_Apollo_Terrain_Retro_MainGrid_L0_X-3_Y4_Diffuse is snowy now
+[19:46:57] snow: far picture T_Apollo_Terrain_Retro_MainGrid_L0_X-4_Y8_Diffuse is snowy now
+[19:46:57] snow: far picture T_Apollo_Terrain_Retro_MainGrid_L0_X-3_Y8_Diffuse is snowy now
+[19:46:59] snow: far picture T_Apollo_Terrain_Retro_MainGrid_L0_X-3_Y8_d8510EA3A_Diffuse is snowy now
+[19:47:01] frames: 85 a second, slowest 57 ms. Snow: 0.37 ms a frame, slowest 3 ms. Memory free: 3.8 GB
+[19:47:01] snow: far picture T_Apollo_Terrain_Retro_MainGrid_L0_X-5_Y4_Diffuse is snowy now
+[19:47:02] snow: far picture T_Apollo_Terrain_Retro_MainGrid_L0_X-5_Y5_Diffuse is snowy now
+[19:47:02] snow: far picture T_Apollo_Terrain_Retro_MainGrid_L0_X-6_Y7_d6418A780_Diffuse is snowy now
+[19:47:02] snow: far picture T_Apollo_Terrain_Retro_MainGrid_L0_X-1_Y10_d267F49E0_Diffuse is snowy now
+[19:47:13] snow: the light is made for 1:00 now, 2.00 of 2 towards night
+[19:47:14] snow: on 0 ground tiles, 0 kinds of growing grass, 3 models, 327 single trees, bushes and cliffs, and 0 maps. 73 bushes got Christmas lights
+[19:47:27] snow: couldn't load /Game/Environments/Apollo/Foliage/PineTree/Materials/M_Holiday_Tree_Llama_Snow.M_Holiday_Tree_Llama_Snow
+[19:47:27] snow: couldn't load /Game/Environments/Apollo/Foliage/PineTree/Materials/M_Holiday_Tree_Ornaments_Snow.M_Holiday_Tree_Ornaments_Snow
+[19:47:27] snow: couldn't load /Game/Environments/Apollo/Foliage/PineTree/Materials/M_Holiday_Tree_Trunk_Snow.M_Holiday_Tree_Trunk_Snow
+[19:47:27] snow: couldn't load /Game/Environments/Apollo/Foliage/PineTree/Materials/M_Holiday_Tree_Leaves_Snow.M_Holiday_Tree_Leaves_Snow
+[19:47:27] snow: couldn't load /Game/ImpostorBaker/ImpostorLODs/PineTree_Small/PineTree_Small_xmas_Snow.PineTree_Small_xmas_Snow
+[19:47:31] frames: 79 a second, slowest 66 ms. Snow: 0.36 ms a frame, slowest 4 ms. Memory free: 3.7 GB
+[19:47:50] snow: on 0 ground tiles, 0 kinds of growing grass, 0 models, 144 single trees, bushes and cliffs, and 0 maps. 4 bushes got Christmas lights
+[19:48:01] frames: 44 a second, slowest 73 ms. Snow: 0.36 ms a frame, slowest 1 ms. Memory free: 3.6 GB
+[19:48:08] snow: the light is made for 2:00 now, 2.00 of 2 towards night
+[19:48:21] snow: on 0 ground tiles, 0 kinds of growing grass, 0 models, 131 single trees, bushes and cliffs, and 0 maps. 5 bushes got Christmas lights
+[19:48:31] frames: 56 a second, slowest 80 ms. Snow: 0.36 ms a frame, slowest 1 ms. Memory free: 4.1 GB
+[19:48:55] snow: on 0 ground tiles, 0 kinds of growing grass, 0 models, 290 single trees, bushes and cliffs, and 0 maps. 73 bushes got Christmas lights
+[19:49:01] frames: 54 a second, slowest 87 ms. Snow: 0.36 ms a frame, slowest 1 ms. Memory free: 3.9 GB
+[19:49:03] snow: the light is made for 3:00 now, 2.00 of 2 towards night
+[19:49:27] snow: on 0 ground tiles, 0 kinds of growing grass, 0 models, 43 single trees, bushes and cliffs, and 0 maps. 4 bushes got Christmas lights
+[19:49:31] frames: 75 a second, slowest 71 ms. Snow: 0.36 ms a frame, slowest 1 ms. Memory free: 3.8 GB
+[19:49:57] snow: on 0 ground tiles, 0 kinds of growing grass, 0 models, 5 single trees, bushes and cliffs, and 0 maps. 1 bushes got Christmas lights
+[19:49:58] snow: the light is made for 4:00 now, 1.67 of 2 towards night
+[19:50:01] frames: 68 a second, slowest 66 ms. Snow: 0.36 ms a frame, slowest 1 ms. Memory free: 3.4 GB
+[19:50:31] snow: on 0 ground tiles, 0 kinds of growing grass, 0 models, 91 single trees, bushes and cliffs, and 0 maps. 0 bushes got Christmas lights
+[19:50:32] frames: 43 a second, slowest 83 ms. Snow: 0.37 ms a frame, slowest 1 ms. Memory free: 3.5 GB
+[19:50:53] snow: the light is made for 5:00 now, 1.33 of 2 towards night
+[19:51:02] frames: 66 a second, slowest 79 ms. Snow: 0.36 ms a frame, slowest 1 ms. Memory free: 3.7 GB
+[19:51:06] snow: on 0 ground tiles, 0 kinds of growing grass, 0 models, 5 single trees, bushes and cliffs, and 0 maps. 11 bushes got Christmas lights
+[19:51:32] frames: 82 a second, slowest 67 ms. Snow: 0.36 ms a frame, slowest 1 ms. Memory free: 3.6 GB
+[19:51:38] snow: on 0 ground tiles, 0 kinds of growing grass, 1 models, 182 single trees, bushes and cliffs, and 0 maps. 10 bushes got Christmas lights
+[19:51:48] snow: the light is made for 6:00 now, 1.00 of 2 towards night
+[19:52:02] frames: 87 a second, slowest 65 ms. Snow: 0.36 ms a frame, slowest 1 ms. Memory free: 3.6 GB
+[19:52:09] snow: on 0 ground tiles, 0 kinds of growing grass, 0 models, 247 single trees, bushes and cliffs, and 0 maps. 3 bushes got Christmas lights
+[19:52:32] frames: 47 a second, slowest 72 ms. Snow: 0.37 ms a frame, slowest 1 ms. Memory free: 3.3 GB
+[19:52:43] snow: the light is made for 7:00 now, 0.67 of 2 towards night
+[19:53:02] frames: 30 a second, slowest 63 ms. Snow: 0.36 ms a frame, slowest 1 ms. Memory free: 3.5 GB
+[19:53:32] frames: 30 a second, slowest 72 ms. Snow: 0.36 ms a frame, slowest 1 ms. Memory free: 3.4 GB
+[19:53:38] snow: the light is made for 8:00 now, 0.33 of 2 towards night
+[19:53:50] snow: on 0 ground tiles, 0 kinds of growing grass, 0 models, 233 single trees, bushes and cliffs, and 0 maps. 48 bushes got Christmas lights
+[19:54:02] frames: 61 a second, slowest 79 ms. Snow: 0.36 ms a frame, slowest 1 ms. Memory free: 3.4 GB
+[19:54:21] snow: on 0 ground tiles, 0 kinds of growing grass, 0 models, 181 single trees, bushes and cliffs, and 0 maps. 25 bushes got Christmas lights
+[19:54:32] frames: 89 a second, slowest 58 ms. Snow: 0.36 ms a frame, slowest 1 ms. Memory free: 3.3 GB
+[19:54:32] snow: the light is made for 9:00 now, 0.00 of 2 towards night
+[19:54:52] snow: on 0 ground tiles, 0 kinds of growing grass, 0 models, 58 single trees, bushes and cliffs, and 0 maps. 3 bushes got Christmas lights
+[19:55:02] frames: 102 a second, slowest 50 ms. Snow: 0.36 ms a frame, slowest 1 ms. Memory free: 3.1 GB
+[19:55:24] snow: on 0 ground tiles, 0 kinds of growing grass, 0 models, 476 single trees, bushes and cliffs, and 0 maps. 33 bushes got Christmas lights
+[19:55:27] snow: the light is made for 10:00 now, 0.00 of 2 towards night
+[19:55:32] frames: 84 a second, slowest 52 ms. Snow: 0.36 ms a frame, slowest 1 ms. Memory free: 3.1 GB
+[19:55:57] snow: on 0 ground tiles, 0 kinds of growing grass, 0 models, 283 single trees, bushes and cliffs, and 0 maps. 5 bushes got Christmas lights
+[19:56:02] frames: 91 a second, slowest 55 ms. Snow: 0.36 ms a frame, slowest 1 ms. Memory free: 3.0 GB
+[19:56:22] snow: the light is made for 11:00 now, 0.00 of 2 towards night
+[19:56:28] snow: on 0 ground tiles, 0 kinds of growing grass, 0 models, 49 single trees, bushes and cliffs, and 0 maps. 12 bushes got Christmas lights
+[19:56:32] frames: 92 a second, slowest 55 ms. Snow: 0.36 ms a frame, slowest 1 ms. Memory free: 3.3 GB
+[19:56:59] snow: on 0 ground tiles, 0 kinds of growing grass, 0 models, 273 single trees, bushes and cliffs, and 0 maps. 26 bushes got Christmas lights
+[19:57:02] frames: 87 a second, slowest 53 ms. Snow: 0.36 ms a frame, slowest 1 ms. Memory free: 3.1 GB
+[19:57:17] snow: the light is made for 12:00 now, 0.00 of 2 towards night
+[19:57:30] snow: on 0 ground tiles, 0 kinds of growing grass, 0 models, 102 single trees, bushes and cliffs, and 0 maps. 29 bushes got Christmas lights
+[19:57:32] frames: 79 a second, slowest 53 ms. Snow: 0.36 ms a frame, slowest 7 ms. Memory free: 2.9 GB
+[19:58:00] snow: on 0 ground tiles, 0 kinds of growing grass, 0 models, 73 single trees, bushes and cliffs, and 0 maps. 25 bushes got Christmas lights
+[19:58:02] frames: 99 a second, slowest 51 ms. Snow: 0.36 ms a frame, slowest 2 ms. Memory free: 2.9 GB
+[19:58:12] snow: the light is made for 13:00 now, 0.00 of 2 towards night
+[19:58:30] snow: on 0 ground tiles, 0 kinds of growing grass, 0 models, 4 single trees, bushes and cliffs, and 0 maps. 0 bushes got Christmas lights
+[19:58:32] frames: 107 a second, slowest 51 ms. Snow: 0.36 ms a frame, slowest 1 ms. Memory free: 3.2 GB
+[19:59:02] frames: 102 a second, slowest 57 ms. Snow: 0.36 ms a frame, slowest 1 ms. Memory free: 3.3 GB
+[19:59:02] snow: on 0 ground tiles, 0 kinds of growing grass, 0 models, 1 single trees, bushes and cliffs, and 0 maps. 0 bushes got Christmas lights
+[19:59:07] snow: the light is made for 14:00 now, 0.00 of 2 towards night
+[19:59:32] frames: 109 a second, slowest 50 ms. Snow: 0.36 ms a frame, slowest 1 ms. Memory free: 3.3 GB
+[20:00:02] frames: 105 a second, slowest 51 ms. Snow: 0.36 ms a frame, slowest 1 ms. Memory free: 2.9 GB
+[20:00:02] snow: the light is made for 15:00 now, 0.00 of 2 towards night
+[20:00:18] snow: on 0 ground tiles, 0 kinds of growing grass, 0 models, 1 single trees, bushes and cliffs, and 0 maps. 0 bushes got Christmas lights
+[20:00:32] frames: 91 a second, slowest 163 ms. Snow: 0.36 ms a frame, slowest 1 ms. Memory free: 2.8 GB
+[20:00:47] the game was won, but not by a siphon kill just before it; no aura
+[20:00:47] winning kill (the siphon came 47ms after the win): Party aura on PlayerPawn_Athena_C_2147482643 for 5.0s
+[20:00:57] snow: on 0 ground tiles, 0 kinds of growing grass, 0 models, 6 single trees, bushes and cliffs, and 0 maps. 8 bushes got Christmas lights
+[20:00:59] snow: the light is made for 16:00 now, 0.33 of 2 towards night
+[20:01:04] snow: cleared 285 ground tiles, 8337 single materials and 2 maps

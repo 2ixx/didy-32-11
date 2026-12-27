@@ -1,0 +1,12 @@
+// The map screen with snow on it, see MapPictures in Snow.cpp
+101 RCDATA "SnowMapVenture.jpg"
+102 RCDATA "SnowMapOasis.jpg"
+103 RCDATA "SnowMapBattleRoyale.jpg"
+
+// Battle Royale's far away towns and the brightness of its grass, see Snow.cpp
+104 RCDATA "SnowFarPictures.bin"
+105 RCDATA "SnowDrifts.jpg"
+
+// The mods without source that come along, see BundledMods.cpp
+201 RCDATA "Embedded\\RemixConsoleCore.dll"
+202 RCDATA "Embedded\\RemixClient.dll"

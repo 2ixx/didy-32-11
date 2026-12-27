@@ -15,7 +15,7 @@ bool bVehicleBumps = true;
 bool bVehicleBumpDamage = false; // on with 'cheat bumps damage'
 double VehicleBumpMinSpeedKmh = 10.0;
 double VehicleBumpForce = 2.0; // 1 = the vehicle's own launch strength (Magnesium defaults to 5)
-double VehicleBumpBoatUp = 2.0; // boats launch people this many times higher ('cheat bumps boat <n>')
+double VehicleBumpBoatUp = 5.0; // boats launch people this many times higher ('cheat bumps boat <n>')
 double VehicleBumpFallMinMeters = 195.0; // a vehicle landing on someone sends them up a random height
 double VehicleBumpFallMaxMeters = 345.0; // between these ('cheat bumps fall <min> <max>')
 

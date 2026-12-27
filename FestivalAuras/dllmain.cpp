@@ -6,12 +6,15 @@
 // player's character for a few seconds, using the aura's own start, sustain and stop effects, in place of the glow.
 // Everyone who should see the auras needs this mod loaded.
 //
+// It is built as "Remix Console.dll" and brings the Remix Console and the car jump mod (RemixClient) along, see Startup.
 // Settings: FestivalAuras.ini next to the DLL (written with defaults on first run).
+// It also paints the map white when the server turns snow on (see Snow.cpp).
 // It also hides your own player icon on your map and minimap (the server's map icons reach everyone, you included).
 // Keys (while the game window is in front): F10 = show the aura on yourself, F6 = next aura.
 // Log: FestivalAuras.log next to the DLL.
 
 #include "pch.h"
+#include "ModShared.h"
 #include <cstdio>
 #include <cstdarg>
 #include <fstream>
@@ -25,7 +28,7 @@ static std::wstring ModuleDirectory;
 static FILE* LogFile = nullptr;
 static std::mutex LogMutex;
 
-static void Log(const char* Format, ...)
+void Log(const char* Format, ...)
 {
     std::lock_guard Lock(LogMutex);
 
@@ -48,22 +51,16 @@ static void Log(const char* Format, ...)
     fflush(LogFile);
 }
 
-static const char* AuraNames[] = {
+const char* const AuraNames[AuraCount] = {
     "Ember", "BoomBox", "Borealis", "Bubbles", "Comic", "Confetti", "Constellation", "Cyber", "DarkFlame", "Default",
     "DiamondDust", "Electric", "FallLeaves", "Graffiti", "Heart", "Party", "Shard", "Smoke", "Snowflake", "Stars",
 };
 
-struct FSettings
-{
-    std::string Aura = "Ember";
-    float Seconds = 5.f;
-    bool bHideSiphonEffect = true; // don't play the normal siphon effect when the aura plays
-    bool bEveryone = true;         // auras for everyone's siphon kills (false = only yours)
-    bool bWinningKillOnly = true;  // only the kill that ends the game gets the aura
-    bool bHideOwnMapIcon = true;   // don't draw your own portrait over your arrow on the map/minimap
-};
-
-static FSettings Settings;
+FSettings Settings;
+std::atomic<int> PickedAura = -1;
+std::atomic<bool> bSaveSettings = false;
+std::atomic<int> TimeOfDay = -1;
+std::atomic<int> WantedTime = -1;
 
 static std::string Trim(std::string S)
 {
@@ -178,7 +175,7 @@ static UObject* LoadSoft(const TSoftObjectPtr<UObject>& Soft)
     return UKismetSystemLibrary::LoadAsset_Blocking(Soft);
 }
 
-static UObject* LoadPath(const std::wstring& Path)
+UObject* LoadPath(const std::wstring& Path)
 {
     return UKismetSystemLibrary::LoadAsset_Blocking(UKismetSystemLibrary::Conv_SoftObjPathToSoftObjRef(UKismetSystemLibrary::MakeSoftObjectPath(FString(Path.c_str()))));
 }
@@ -233,7 +230,7 @@ static std::string Lower(std::string S)
 
 // The game throws out loaded assets that nothing holds on to, which is why an aura stopped spawning a while after it
 // loaded. The game instance lasts the whole session, and everything in its ReferencedObjects list stays loaded.
-static void KeepLoaded(UObject* Object)
+void KeepLoaded(UObject* Object)
 {
     auto World = UWorld::GetWorld();
 
@@ -726,6 +723,98 @@ static bool IsGameWindowInFront()
     return ProcessId == GetCurrentProcessId();
 }
 
+// The server sets the time (its "cheat time"), so everybody in the match sees the same one.
+static void TickTimeOfDay()
+{
+    static ULONGLONG NextLook = 0;
+    const auto Now = GetTickCount64();
+    auto World = UWorld::GetWorld();
+
+    if (const int Hours = WantedTime.exchange(-1); Hours >= 0 && World && World->OwningGameInstance && World->OwningGameInstance->LocalPlayers.Num())
+    {
+        auto Player = World->OwningGameInstance->LocalPlayers[0];
+        auto Controller = Player ? Player->PlayerController : nullptr;
+        auto ServerCheat = Controller ? Controller->Class->FindFunction("ServerCheat") : nullptr;
+
+        if (ServerCheat)
+        {
+            FString Command(std::format(L"time {}", Hours).c_str());
+            Controller->ProcessEvent(ServerCheat, &Command);
+        }
+
+        Log("time of day: %s %d:00", ServerCheat ? "asked the server for" : "no match to set it in,", Hours);
+        NextLook = Now + 2000; // until then the slider shows what was picked
+    }
+
+    if (Now < NextLook)
+        return;
+
+    NextLook = Now + 1000;
+
+    // looked up every time, the game may unload its plugin
+    auto Class = World ? (UClass*)StaticFindObject(L"/Script/DaySequence.DaySequenceActor", UClass::StaticClass()) : nullptr;
+    auto Day = Class ? UGameplayStatics::GetActorOfClass(World, Class) : nullptr;
+    auto GetTimeOfDay = Day ? Day->Class->FindFunction("GetTimeOfDay") : nullptr;
+    float Hours = -1.f;
+
+    if (GetTimeOfDay)
+        Day->ProcessEvent(GetTimeOfDay, &Hours);
+
+    TimeOfDay = Hours >= 0.f ? (int)Hours % 24 : -1;
+}
+
+// The server ends reboots before the storm phase that Reload ends them at (and "cheat reboots" whenever you like), but the game's screen
+// goes by that phase, so its timer stayed at 0:00. This makes it go by the timer.
+static bool (*AreRespawnsActiveOG)(UActorComponent*);
+
+static bool AreRespawnsActive(UActorComponent* Manager)
+{
+    const float End = *(float*)(uint64(Manager) + 0x130); // ServerTimeForRespawnsDisabled, 0 until it is known
+    auto World = UWorld::GetWorld();
+
+    if (End <= 0.f || !World || !World->GameState)
+        return AreRespawnsActiveOG(Manager);
+
+    return World->GameState->GetServerWorldTimeSeconds() < End;
+}
+
+static void TickReboots()
+{
+    static ULONGLONG NextLook = 0;
+    static int32 KnownManager = -1;
+    static bool bEnded = false;
+
+    if (!AreRespawnsActiveOG || GetTickCount64() < NextLook)
+        return;
+
+    NextLook = GetTickCount64() + 250;
+
+    // looked up every time, the game may unload its plugin
+    auto World = UWorld::GetWorld();
+    auto Class = World && World->GameState ? (UClass*)StaticFindObject(L"/Script/BlastBerryRuntime.FortGameStateComponent_BlastBerryManager", UClass::StaticClass()) : nullptr;
+    auto Manager = Class ? World->GameState->GetComponentByClass(Class) : nullptr;
+
+    if (!Manager)
+        return;
+
+    if (KnownManager != Manager->GetIndex())
+    {
+        KnownManager = Manager->GetIndex();
+        bEnded = false;
+    }
+
+    const bool bEndedNow = *(float*)(uint64(Manager) + 0x130) > 0.f && !AreRespawnsActive(Manager);
+
+    if (bEndedNow == bEnded)
+        return;
+
+    bEnded = bEndedNow;
+    Log("reboots are %s", bEnded ? "over" : "on again");
+
+    // what the game calls on a new storm phase: tells the timer and the rest of the screen that it changed
+    ((void (*)(UActorComponent*, bool))(InSDKUtils::GetImageBase() + 0xC1FD724))(Manager, bEnded);
+}
+
 static bool KeyPressed(int Key, bool& bWasDown)
 {
     bool bDown = (GetAsyncKeyState(Key) & 0x8000) != 0;
@@ -768,6 +857,16 @@ static void TickGameThread()
         GetAura(Settings.Aura); // load it now so the first kill doesn't hitch
     }
 
+    // from the Mods tab, which runs on another thread
+    if (const int Picked = PickedAura.exchange(-1); Picked >= 0)
+    {
+        Settings.Aura = AuraNames[Picked];
+        bSaveSettings = true;
+    }
+
+    if (bSaveSettings.exchange(false))
+        SaveSettings();
+
     static bool bShowKey = false, bNextKey = false;
     bool bInFront = IsGameWindowInFront();
 
@@ -793,6 +892,12 @@ static void TickGameThread()
     TickHeldGlows();
     TickAuras();
     TickOwnMapIcon();
+    TickTimeOfDay();
+    TickReboots();
+
+    // back in the lobby nothing calls the net tick below any more, this puts back what the snow had changed
+    if (auto World = UWorld::GetWorld(); World && !World->NetDriver)
+        TickSnow();
 }
 
 static void ProcessEventHook(UObject* Object, UFunction* Function, void* Params)
@@ -832,6 +937,79 @@ static void ProcessEventHook(UObject* Object, UFunction* Function, void* Params)
         ProcessEventOG(Object, Function, Params);
 }
 
+// Runs every frame of a match, at the end of it, when nothing is being loaded or spawned: a safe place to change the map.
+static void (*TickFlushOG)(UNetDriver*, float) = nullptr;
+
+// Every half minute of a match: how it runs, and how much of that is the snow's work.
+static void LogFrames(double SnowTime)
+{
+    static double Last = 0.0, Start = 0.0, Slowest = 0.0, Snow = 0.0, SlowestSnow = 0.0;
+    static int Frames = 0;
+
+    LARGE_INTEGER Ticks, Frequency;
+    QueryPerformanceCounter(&Ticks);
+    QueryPerformanceFrequency(&Frequency);
+
+    const double Now = (double)Ticks.QuadPart / Frequency.QuadPart;
+
+    if (Now - Last < 5.0) // else it was in the lobby or loading
+    {
+        Slowest = (std::max)(Slowest, Now - Last);
+        Snow += SnowTime;
+        SlowestSnow = (std::max)(SlowestSnow, SnowTime);
+        Frames++;
+    }
+
+    Last = Now;
+
+    if (Now - Start < 30.0)
+        return;
+
+    if (Frames > 100)
+    {
+        MEMORYSTATUSEX Memory{ sizeof(Memory) };
+        GlobalMemoryStatusEx(&Memory);
+
+        Log("frames: %.0f a second, slowest %.0f ms. Snow: %.2f ms a frame, slowest %.0f ms. Memory free: %.1f GB", Frames / (Now - Start), Slowest * 1000.0, Snow * 1000.0 / Frames, SlowestSnow * 1000.0,
+            Memory.ullAvailPhys / 1073741824.0);
+    }
+
+    Start = Now;
+    Slowest = Snow = SlowestSnow = 0.0;
+    Frames = 0;
+}
+
+static void TickFlushHook(UNetDriver* Driver, float DeltaSeconds)
+{
+    static int Faults = 0;
+
+    // bInHook: the snow calls a lot of the game's functions, those have nothing to do with auras
+    if (!bInHook && GetCurrentThreadId() == GameThreadId && Faults < 20 && Driver->World && Driver->World->NetDriver == Driver)
+    {
+        bInHook = true;
+
+        LARGE_INTEGER Before, After, Frequency;
+        QueryPerformanceCounter(&Before);
+
+        __try
+        {
+            TickSnow();
+        }
+        __except (EXCEPTION_EXECUTE_HANDLER)
+        {
+            Log("caught a crash in the snow code (code 0x%08X)%s", GetExceptionCode(), ++Faults < 20 ? "; skipped it" : "; too many, the snow stops here");
+        }
+
+        QueryPerformanceCounter(&After);
+        QueryPerformanceFrequency(&Frequency);
+        LogFrames((double)(After.QuadPart - Before.QuadPart) / Frequency.QuadPart);
+
+        bInHook = false;
+    }
+
+    TickFlushOG(Driver, DeltaSeconds);
+}
+
 // ---------------------------------------------------------------------------------------------------------------
 // startup
 
@@ -840,7 +1018,11 @@ static BOOL CALLBACK FindGameWindow(HWND Window, LPARAM Out)
     DWORD ProcessId = 0;
     DWORD ThreadId = GetWindowThreadProcessId(Window, &ProcessId);
 
-    if (ProcessId == GetCurrentProcessId() && IsWindowVisible(Window) && !GetWindow(Window, GW_OWNER))
+    // the splash screen and the overlays of the other mods have windows on other threads
+    wchar_t ClassName[32] = {};
+    GetClassNameW(Window, ClassName, 32);
+
+    if (ProcessId == GetCurrentProcessId() && IsWindowVisible(Window) && !GetWindow(Window, GW_OWNER) && !wcscmp(ClassName, L"UnrealWindow"))
     {
         *(DWORD*)Out = ThreadId;
         return FALSE;
@@ -853,6 +1035,17 @@ static DWORD WINAPI Startup(LPVOID)
 {
     LoadSettings();
     Log("FestivalAuras loaded");
+
+    // The three mods hook some of the same functions, so they start one after the other:
+    // 1. the console, it leaves features out (or refuses to start) when it finds functions that are hooked already
+    // 2. the auras and the snow
+    // 3. the car jump mod, F7 unloads it and that undoes every hook that was put on top of its own
+    auto EngineTick = (volatile uint8*)(InSDKUtils::GetImageBase() + 0x189FE98); // the first one the console hooks
+    const uint8 Untouched = 0x48;
+    const bool bConsole = *EngineTick == Untouched && LoadBundledMod(201, L"RemixConsoleCore.dll");
+
+    if (!bConsole)
+        Log("going on without the bundled console");
 
     // the game's main window belongs to the game thread, which is where the aura work has to run
     for (int Attempt = 0; Attempt < 600 && !GameThreadId; Attempt++)
@@ -872,6 +1065,19 @@ static DWORD WINAPI Startup(LPVOID)
     while (UObject::GObjects->Num() == 0 || !UObject::StaticClass())
         Sleep(500);
 
+    for (int Attempt = 0; bConsole && Attempt < 240 && *EngineTick == Untouched; Attempt++)
+        Sleep(500);
+
+    // The car jump mod has to come after the console's window is set up too, or it doesn't get the keys that are picked in the Mods tab.
+    auto Console = GetModuleHandleW(L"RemixConsoleCore.dll");
+    auto WindowReady = (volatile bool*)Console + 0xEADFC0;
+
+    for (int Attempt = 0; bConsole && Attempt < 120 && !*WindowReady; Attempt++)
+        Sleep(500);
+
+    if (bConsole)
+        Log("the console %s", *EngineTick == Untouched ? "did not start in time, going on" : *WindowReady ? "is running" : "is running, but has no window yet");
+
     auto DefaultObject = UObject::StaticClass()->GetDefaultObj();
     auto Address = DefaultObject ? DefaultObject->VTable[Offsets::ProcessEventIdx] : (void*)(InSDKUtils::GetImageBase() + Offsets::ProcessEvent);
 
@@ -889,6 +1095,31 @@ static DWORD WINAPI Startup(LPVOID)
         Status = MH_EnableHook(Address);
 
     Log("ProcessEvent hook %s (game thread %lu)", Status == MH_OK ? "installed" : MH_StatusToString(Status), GameThreadId);
+
+    auto TickFlush = (void*)(InSDKUtils::GetImageBase() + 0x23CE5C4); // the server project hooks the same one, see NetDriver.cpp
+    Status = MH_CreateHook(TickFlush, (void*)TickFlushHook, (void**)&TickFlushOG);
+
+    if (Status == MH_OK)
+        Status = MH_EnableHook(TickFlush);
+
+    Log("snow hook %s", Status == MH_OK ? "installed" : MH_StatusToString(Status));
+
+    auto Respawns = (void*)(InSDKUtils::GetImageBase() + 0xC1F6420); // the server project hooks the same one, see BuildingGameplayActorSpawnMachine.cpp
+    Status = MH_CreateHook(Respawns, (void*)AreRespawnsActive, (void**)&AreRespawnsActiveOG);
+
+    if (Status == MH_OK)
+        Status = MH_EnableHook(Respawns);
+
+    Log("reboots hook %s", Status == MH_OK ? "installed" : MH_StatusToString(Status));
+
+    if (GetModuleHandleW(L"car jumo.dll"))
+        Log("the car jump mod is loaded already, not loading the bundled one");
+    else
+    {
+        if (LoadBundledMod(202, L"RemixClient.dll") && bConsole)
+            InstallModsTab(Console, GetModuleHandleW(L"RemixClient.dll"));
+    }
+
     return 0;
 }
 

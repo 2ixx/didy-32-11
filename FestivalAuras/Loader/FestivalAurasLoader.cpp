@@ -1,4 +1,4 @@
-// FestivalAurasLoader: loads FestivalAuras.dll (from this exe's folder) into the running Fortnite game.
+// FestivalAurasLoader: for playing without ATLAS Link, loads "Remix Console.dll" (from this exe's folder) into the running Fortnite game.
 // The server runs as the same exe, so any Fortnite process that already has the server DLL (Remix-32.11.dll) loaded
 // is skipped, as is one that already has the mod.
 
@@ -81,11 +81,11 @@ int wmain()
     GetModuleFileNameW(nullptr, ExePath, MAX_PATH);
     std::wstring DllPath = ExePath;
     DllPath.resize(DllPath.find_last_of(L"\\/") + 1);
-    DllPath += L"FestivalAuras.dll";
+    DllPath += L"Remix Console.dll";
 
     if (GetFileAttributesW(DllPath.c_str()) == INVALID_FILE_ATTRIBUTES)
     {
-        printf("FestivalAuras.dll isn't next to this exe.\n");
+        printf("Remix Console.dll isn't next to this exe.\n");
         system("pause");
         return 1;
     }
@@ -110,13 +110,13 @@ int wmain()
             continue;
         }
 
-        if (HasModule(ProcessId, L"FestivalAuras.dll"))
+        if (HasModule(ProcessId, L"Remix Console.dll"))
         {
-            printf("Fortnite %lu already has FestivalAuras.\n", ProcessId);
+            printf("Fortnite %lu already has Remix Console.\n", ProcessId);
             continue;
         }
 
-        printf("Loading FestivalAuras into Fortnite %lu...\n", ProcessId);
+        printf("Loading Remix Console into Fortnite %lu...\n", ProcessId);
 
         if (LoadInto(ProcessId, DllPath))
         {

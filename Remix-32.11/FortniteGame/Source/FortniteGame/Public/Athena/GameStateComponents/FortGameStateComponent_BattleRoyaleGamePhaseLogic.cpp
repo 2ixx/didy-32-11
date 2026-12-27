@@ -252,6 +252,22 @@ void InitializeSafeZoneLocations(UFortGameStateComponent_BattleRoyaleGamePhaseLo
 
         auto Location = GameState->MapInfo->PickSafeZoneLocation(Params, BlacklistLocations);
 
+        // No moving zones: the game lets late circles leave the one before, so each is pulled over until the next fits inside.
+        if (i < SafeZoneCount - 1)
+        {
+            auto& Radius = GameState->MapInfo->SafeZoneDefinition.Radius;
+            auto& Next = SafeZoneLocations.Data[i + 1];
+            const double Room = (std::max)(0.f, Radius.Evaluate((float)i) - Radius.Evaluate(i + 1.f));
+            const double Distance = std::hypot(Location.X - Next.X, Location.Y - Next.Y);
+
+            if (Distance > Room)
+            {
+                Location.X = Next.X + (Location.X - Next.X) * Room / Distance;
+                Location.Y = Next.Y + (Location.Y - Next.Y) * Room / Distance;
+                printf("[Zones] circle %d was %.0f m off the next one, kept to %.0f m\n", i, Distance / 100., Room / 100.);
+            }
+        }
+
         SafeZoneLocations.Data[i] = Location;
     }
 

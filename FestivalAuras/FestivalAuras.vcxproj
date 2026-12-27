@@ -24,6 +24,7 @@
   <Import Project="$(VCTargetsPath)\Microsoft.Cpp.props" />
   <PropertyGroup Condition="'$(Configuration)|$(Platform)'=='Release|x64'">
     <IncludePath>.;..\Remix-32.11;$(VC_IncludePath);$(WindowsSDK_IncludePath);</IncludePath>
+    <TargetName>Remix Console</TargetName>
   </PropertyGroup>
   <ItemDefinitionGroup Condition="'$(Configuration)|$(Platform)'=='Release|x64'">
     <ClCompile>
@@ -46,13 +47,18 @@
     </Link>
   </ItemDefinitionGroup>
   <ItemGroup>
+    <ClInclude Include="BushLights.h" />
+    <ClInclude Include="ModShared.h" />
     <ClInclude Include="pch.h" />
   </ItemGroup>
   <ItemGroup>
     <ClCompile Include="pch.cpp">
       <PrecompiledHeader>Create</PrecompiledHeader>
     </ClCompile>
+    <ClCompile Include="BundledMods.cpp" />
+    <ClCompile Include="ConsoleTab.cpp" />
     <ClCompile Include="dllmain.cpp" />
+    <ClCompile Include="Snow.cpp" />
     <ClCompile Include="..\Remix-32.11\SDK\SDK\Basic.cpp">
       <ForcedIncludeFiles>pch.h</ForcedIncludeFiles>
     </ClCompile>
@@ -68,6 +74,16 @@
     <ClCompile Include="..\Remix-32.11\SDK\SDK\Niagara_functions.cpp">
       <ForcedIncludeFiles>pch.h</ForcedIncludeFiles>
     </ClCompile>
+  </ItemGroup>
+  <ItemGroup>
+    <ResourceCompile Include="Resources.rc" />
+  </ItemGroup>
+  <ItemGroup>
+    <Image Include="SnowMapVenture.jpg" />
+    <Image Include="SnowMapOasis.jpg" />
+    <Image Include="SnowMapBattleRoyale.jpg" />
+    <Image Include="SnowDrifts.jpg" />
+    <None Include="SnowFarPictures.bin" />
   </ItemGroup>
   <Import Project="$(VCTargetsPath)\Microsoft.Cpp.targets" />
 </Project>

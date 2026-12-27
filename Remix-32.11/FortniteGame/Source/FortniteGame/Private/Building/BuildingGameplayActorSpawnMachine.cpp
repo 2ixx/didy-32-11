@@ -1,5 +1,8 @@
 #include "pch.h"
 #include "Shared.h"
+#include "Config.h"
+#include "SDK/SDK/BlastBerryRuntime_classes.hpp"
+#include "FortniteGame/Source/FortniteGame/Public/Building/BuildingGameplayActorSpawnMachine.h"
 
 INIT_MODULE(ABuildingGameplayActorSpawnMachine);
 INIT_TICKER(ABuildingGameplayActorSpawnMachine);
@@ -161,14 +164,99 @@ static void ResurrectNextPlayer(ABuildingGameplayActorSpawnMachine* SpawnMachine
     SpawnMachine->OnResurrectionCompleted();
 }
 
+// Reload asks this before every respawn. It goes by the storm phase, ServerTimeForRespawnsDisabled is only the countdown players see.
+static bool bReboots = true;
+static bool bForceReboots = false; // turned on again after they had ended for this match
+static float RebootsEnd = 0.f;     // 0 until the game has worked out when that is
+
+static bool (*AreRespawnsActiveOG)(UFortGameStateComponent_BlastBerryManager*);
+static bool AreRespawnsActive(UFortGameStateComponent_BlastBerryManager* Manager)
+{
+    return bReboots && (bForceReboots || AreRespawnsActiveOG(Manager));
+}
+
+static void SetRebootsTimer(UFortGameStateComponent_BlastBerryManager* Manager, float Time)
+{
+    // BlastBerry's functions aren't compiled into this project, so call it through ProcessEvent
+    static auto OnRepCutoffFn = UFortGameStateComponent_BlastBerryManager::StaticClass()->FindFunction("OnRep_ServerTimeForRespawnsDisabled");
+
+    Manager->ServerTimeForRespawnsDisabled = Time;
+    UNetPushModelHelpers::MarkPropertyDirty(Manager, FName(L"ServerTimeForRespawnsDisabled"));
+
+    if (OnRepCutoffFn)
+        Manager->ProcessEvent(OnRepCutoffFn, nullptr);
+
+    Manager->GetOwner()->ForceNetUpdate();
+}
+
+void SetReboots(UFortGameStateComponent_BlastBerryManager* Manager, bool bOn)
+{
+    static auto WorkOutTimer = (void (*)(UFortGameStateComponent_BlastBerryManager*))(ImageBase + 0xC1F7724);
+    static auto OnRespawnsChanged = (void (*)(UFortGameStateComponent_BlastBerryManager*, bool))(ImageBase + 0xC1FD724);
+
+    const float Now = (float)UWorld::GetWorld()->GameState->GetServerWorldTimeSeconds();
+    const bool bWereActive = AreRespawnsActive(Manager);
+
+    bReboots = bOn;
+    bForceReboots = bOn && RebootsEnd > 0.f && (bForceReboots || RebootsEnd <= Now);
+
+    if (!bOn && Manager->ServerTimeForRespawnsDisabled > Now)
+        SetRebootsTimer(Manager, Now);
+    else if (bOn && RebootsEnd > 0.f)
+    {
+        if (RebootsEnd <= Now)
+            RebootsEnd = Now + 600.f; // this match's own time is over, so 10 more minutes
+
+        SetRebootsTimer(Manager, RebootsEnd);
+    }
+    else if (bOn)
+        WorkOutTimer(Manager);
+
+    OnRespawnsChanged(Manager, bWereActive); // starts or stops the game's respawn timers
+    printf("[Reboots] turned %s at %.0f, were %s, are %s now\n", bOn ? "on" : "off", Now, bWereActive ? "active" : "not active", AreRespawnsActive(Manager) ? "active" : "not active");
+}
+
+bool AreRebootsOn()
+{
+    return bReboots;
+}
+
 void ABuildingGameplayActorSpawnMachine__Init()
 {
+    Hook(ImageBase + 0xC1F6420, AreRespawnsActive, AreRespawnsActiveOG);
     Hook(ImageBase + 0x951BC84, SetSpawnMachineState, SetSpawnMachineStateOG);
     Rel32Hook(ImageBase + 0x951ACF0 + 3, ResurrectNextPlayer);
 }
 
 void ABuildingGameplayActorSpawnMachine__Tick()
 {
+    if (bReload)
+    {
+        static TWeakObjectPtr<UFortGameStateComponent_BlastBerryManager> CurrentManager;
+
+        auto World = UWorld::GetWorld();
+        auto GameState = (AFortGameStateAthena*)(World ? World->GameState : nullptr);
+        auto Manager = GameState ? (UFortGameStateComponent_BlastBerryManager*)GameState->GetComponentByClass(UFortGameStateComponent_BlastBerryManager::StaticClass()) : nullptr;
+
+        if (Manager && CurrentManager.Get() != Manager)
+        {
+            CurrentManager = Manager;
+            bReboots = true;
+            bForceReboots = false;
+            RebootsEnd = 0.f;
+        }
+
+        // Reload (Oasis and Venture): once the game sets the respawn cutoff, pull reboots off 3 minutes earlier.
+        if (Manager && RebootsEnd == 0.f && Manager->ServerTimeForRespawnsDisabled > 0.f)
+        {
+            RebootsEnd = Manager->ServerTimeForRespawnsDisabled - 180.f;
+            SetRebootsTimer(Manager, bReboots ? RebootsEnd : (float)GameState->GetServerWorldTimeSeconds());
+        }
+
+        if (Manager && bReboots && RebootsEnd > 0.f && GameState->GetServerWorldTimeSeconds() >= RebootsEnd)
+            SetReboots(Manager, false);
+    }
+
     if (PendingResurrections.empty())
         return;
 

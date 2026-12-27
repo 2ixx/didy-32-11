@@ -4,6 +4,7 @@
 #include "FortniteGame/Source/FortniteGame/Public/Athena/FortPlayerControllerAthena.h"
 #include "FortniteGame/Plugins/GameFeatures/VictoryCrownsGameplay/Source/VictoryCrownsRuntime/Public/FortControllerComponent_VictoryCrowns.h"
 #include "FortniteGame/Source/FortniteGame/Public/Athena/ControllerComponents/FortControllerComponent_TournamentStatsTracker.h"
+#include "FortniteGame/Source/FortniteGame/Public/Building/BuildingGameplayActorSpawnMachine.h"
 #include "FortniteGame/Source/FortniteGame/Public/FortKismetLibrary.h"
 #include "FortniteGame/Source/FortniteGame/Public/Items/FortInventory.h"
 #include "FortniteGame/Source/FortniteGame/Public/Items/FortPickup.h"
@@ -14,6 +15,7 @@
 #include "CheatItemAliases.h"
 #include "SDK/SDK/CosmeticShoesRuntime_classes.hpp"
 #include "SDK/SDK/BlastBerryRuntime_classes.hpp"
+#include "SDK/SDK/DaySequence_classes.hpp"
 
 INIT_POSTLOAD(AFortPlayerControllerAthena);
 extern bool bProjectileReplacement;
@@ -132,9 +134,36 @@ static void StripKicks(AFortPlayerControllerAthena* PlayerController)
         CosmeticLoadout->CachedAthenaLoadout.Shoes = nullptr;
 }
 
+// The team list (and other player-portrait UI) shows the PlayerState's cached character, not the pawn's skin.
+// The game normally fills it in while applying the loadout; our loadout handling replaces that, so do it here.
+static void UpdateCachedLoadoutCharacter(AFortPlayerControllerAthena* PlayerController)
+{
+    auto PlayerState = (AFortPlayerStateAthena*)PlayerController->PlayerState;
+
+    if (!PlayerState)
+        return;
+
+    UAthenaCharacterItemDefinition* Character = nullptr;
+
+    if (auto CosmeticLoadout = PlayerController->CosmeticLoadoutComponent)
+        Character = CosmeticLoadout->CachedAthenaLoadout.Character;
+
+    if (!Character)
+        Character = PlayerController->CosmeticLoadoutPC.Character;
+
+    if (!Character)
+        return;
+
+    static auto CachedLoadoutCharacterInfoName = FName(L"CachedLoadoutCharacterInfo");
+
+    PlayerState->CachedLoadoutCharacterInfo.CachedLoadoutCharacterUngated = Character;
+    UNetPushModelHelpers::MarkPropertyDirty(PlayerState, CachedLoadoutCharacterInfoName);
+}
+
 static void ApplyCosmeticLoadoutToPawn(AFortPlayerControllerAthena* PlayerController, APawn* Pawn)
 {
     StripKicks(PlayerController);
+    UpdateCachedLoadoutCharacter(PlayerController);
 
     if (!Pawn || !Pawn->IsA(AFortPlayerPawnAthena::StaticClass()) || !PlayerController->CosmeticLoadoutPC.Character)
         return;
@@ -599,6 +628,9 @@ static void StartRespawnTimer(AFortPlayerControllerAthena* PlayerController, flo
     static auto StartRespawnTimerOG = (void (*)(AFortPlayerControllerAthena*, float, bool))(ImageBase + 0x9228A2C);
     static auto SetServerTimeForRespawn = (void (*)(AFortPlayerControllerAthena*, float))(ImageBase + 0x9228C1C);
 
+    if (RespawnTime <= 0.f)
+        RespawnTime = 5.f; // a timer of 0 never fires, that is what Reload gives when reboots are turned on again after their end
+
     SetServerTimeForRespawn(PlayerController, (float)(UWorld::GetWorld()->GameState->GetServerWorldTimeSeconds() + RespawnTime));
     PlayerController->ClientSetDeathReport(PlayerController->PlayerDeathReport);
 
@@ -772,6 +804,7 @@ static void ServerSetMultiProductCosmeticLoadout(UObject* Context, FFrame& Stack
     StripKicks(Loadout);
     SetCosmeticLoadoutController(CosmeticLoadout, Loadout);
     StripKicks(PlayerController);
+    UpdateCachedLoadoutCharacter(PlayerController);
 
     if (auto Pawn = PlayerController->MyFortPawn; Pawn && Pawn->IsA(AFortPlayerPawn::StaticClass()))
         if (auto PawnCosmetics = ((AFortPlayerPawn*)Pawn)->CosmeticLoadoutComponent)
@@ -1514,6 +1547,8 @@ static void ServerCheat(AFortPlayerController* _this, FString Msg)
             L"flare - mark the nearest enemy like a flare",
             L"bumps [on|off|damage|force <n>|boat <n>|speed <km/h>|fall <min m> [max m]|status] - vehicle bump settings",
             L"reboots [on|off|status] - turn Reload respawns on or off",
+            L"snow [on|off] - Season 7 snow (needs Remix Console.dll on each player)",
+            L"time <0-24> - set the time of day",
             L"botcrowns [percent] - chance for each bot to carry a crown after the bus (0 = never)",
             L"vehicles [filter] - list every vehicle in the game (summon any of them by name)",
             L"permmark - toggle permanent marks",
@@ -1606,55 +1641,56 @@ static void ServerCheat(AFortPlayerController* _this, FString Msg)
     }
     else if (command == "reboots" || command == "respawns")
     {
-        // Reload: turn respawning off/on. Moves Reload's own "respawns disabled" cutoff to now (or restores it).
-        auto GameState = (AFortGameStateAthena*)UWorld::GetWorld()->GameState;
+        auto GameState = UWorld::GetWorld()->GameState;
         auto Manager = GameState ? (UFortGameStateComponent_BlastBerryManager*)GameState->GetComponentByClass(UFortGameStateComponent_BlastBerryManager::StaticClass()) : nullptr;
 
         if (!Manager)
             return _this->ClientMessage(FString(L"Reboots can only be changed in a Reload match."), FName(), 2.f);
 
-        // BlastBerry's functions aren't compiled into this project, so call them through ProcessEvent
-        static auto AreRespawnsActiveFn = UFortGameStateComponent_BlastBerryManager::StaticClass()->FindFunction("AreRespawnsActive");
-        static auto OnRepCutoffFn = UFortGameStateComponent_BlastBerryManager::StaticClass()->FindFunction("OnRep_ServerTimeForRespawnsDisabled");
-
-        static float SavedCutoff = -1.f;
-        float Now = GameState->GetServerWorldTimeSeconds();
-        bool bActive = Manager->ServerTimeForRespawnsDisabled > Now;
-
-        if (AreRespawnsActiveFn)
-        {
-            struct { bool ReturnValue; } Params{};
-            Manager->ProcessEvent(AreRespawnsActiveFn, &Params);
-            bActive = Params.ReturnValue;
-        }
         auto Sub = args.size() >= 2 ? ToLower(args[1]) : std::string();
 
-        bool bTurnOff = Sub == "off" ? true : Sub == "on" ? false : bActive;
-
         if (Sub == "status")
-            return _this->ClientMessage(FString(bActive ? L"Reboots are ON." : L"Reboots are OFF."), FName(), 2.f);
+            return _this->ClientMessage(FString(AreRebootsOn() ? L"Reboots are ON." : L"Reboots are OFF."), FName(), 2.f);
 
-        if (bTurnOff)
-        {
-            if (Manager->ServerTimeForRespawnsDisabled > Now)
-                SavedCutoff = Manager->ServerTimeForRespawnsDisabled;
+        const bool bOn = Sub == "on" ? true : Sub == "off" ? false : !AreRebootsOn();
 
-            Manager->ServerTimeForRespawnsDisabled = Now;
-        }
-        else
-            Manager->ServerTimeForRespawnsDisabled = SavedCutoff > Now ? SavedCutoff : Now + 600.f; // the original cutoff, or 10 more minutes
+        if (bOn != AreRebootsOn())
+            SetReboots(Manager, bOn);
 
-        UNetPushModelHelpers::MarkPropertyDirty(Manager, FName(L"ServerTimeForRespawnsDisabled"));
-        if (OnRepCutoffFn)
-            Manager->ProcessEvent(OnRepCutoffFn, nullptr);
-        GameState->ForceNetUpdate();
-
-        _this->ClientMessage(FString(bTurnOff ? L"Reboots OFF: eliminated players won't respawn." : L"Reboots ON."), FName(), 2.f);
+        _this->ClientMessage(FString(bOn ? L"Reboots ON." : L"Reboots OFF: eliminated players won't respawn."), FName(), 2.f);
     }
     else if (command == "crowns")
     {
         bCrownEveryone = args.size() >= 2 ? ToLower(args[1]) != "off" : !bCrownEveryone;
         _this->ClientMessage(FString(bCrownEveryone ? L"Everyone gets a crown after the bus (wins are Crowned Victory Royales)." : L"Crowns only from winning or picking them up."), FName(), 2.f);
+    }
+    else if (command == "snow")
+    {
+        bSnow = args.size() >= 2 ? ToLower(args[1]) != "off" : !bSnow;
+        _this->ClientMessage(FString(bSnow ? L"Snow ON." : L"Snow OFF."), FName(), 2.f);
+    }
+    else if (command == "time")
+    {
+        // also sent by the slider in each player's Remix Console
+        char* End = nullptr;
+        struct { float InHours; bool ReturnValue; } Params{ args.size() >= 2 ? strtof(args[1].c_str(), &End) : -1.f };
+
+        if (!End || End == args[1].c_str() || *End || !(Params.InHours >= 0.f && Params.InHours <= 24.f))
+            return _this->ClientMessage(FString(L"Usage: cheat time <0-24>"), FName(), 2.f);
+
+        TArray<ADaySequenceActor*> Days;
+        GetAll<ADaySequenceActor>(Days);
+
+        for (auto Day : Days)
+        {
+            if (auto SetTimeOfDay = Day->Class->FindFunction("SetTimeOfDay"))
+                Day->ProcessEvent(SetTimeOfDay, &Params);
+
+            Day->ForceNetUpdate();
+        }
+
+        printf("[Time] %.2f, %d day actors, worked %d\n", Params.InHours, Days.Num(), Params.ReturnValue);
+        Days.Free();
     }
     else if (command == "botcrowns")
     {

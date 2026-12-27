@@ -70,28 +70,6 @@ void UnPauseWarmup(EGameModePauseWarmupMaskId MaskId)
     }
 }
 
-static FProperty* FindProperty(const UObject* Object, const char* Name)
-{
-    for (const UStruct* Struct = Object->Class; Struct; Struct = Struct->SuperStruct)
-    {
-        auto Link = uint64(Struct->ChildProperties);
-
-        for (auto Field = Link ? (FField*)(~_rotr64(Link ^ 0xAC0E7F64ull, 0x10)) : nullptr; Field; Field = Field->GetNext())
-        {
-            if (Field->Name.ToString() == Name)
-                return (FProperty*)Field;
-        }
-    }
-
-    return nullptr;
-}
-
-template <typename T>
-static T& GetProperty(const UObject* Object, const FProperty* Property)
-{
-    return *(T*)(__int64(Object) + (Property->Offset ^ 0xE026103B));
-}
-
 static bool HasTag(const TArray<FGameplayTag>& Tags, const FGameplayTag& Tag)
 {
     for (auto& Other : Tags)

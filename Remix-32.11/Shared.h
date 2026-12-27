@@ -79,6 +79,29 @@ inline T* FinishSpawnActor(AActor* Actor, FVector Loc, FRotator Rot)
     return (T*)UGameplayStatics::FinishSpawningActor(Actor, UKismetMathLibrary::MakeTransform(Loc, Rot, FVector(1, 1, 1)), ESpawnActorScaleMethod::MultiplyWithRoot);
 }
 
+// The game scrambles the property list and the offsets in it, so never read ChildProperties or Offset directly.
+inline FProperty* FindProperty(const UObject* Object, const char* Name)
+{
+    for (const UStruct* Struct = Object->Class; Struct; Struct = Struct->SuperStruct)
+    {
+        auto Link = uint64(Struct->ChildProperties);
+
+        for (auto Field = Link ? (FField*)(~_rotr64(Link ^ 0xAC0E7F64ull, 0x10)) : nullptr; Field; Field = Field->GetNext())
+        {
+            if (Field->Name.ToString() == Name)
+                return (FProperty*)Field;
+        }
+    }
+
+    return nullptr;
+}
+
+template <typename T>
+inline T& GetProperty(const UObject* Object, const FProperty* Property)
+{
+    return *(T*)(__int64(Object) + (Property->Offset ^ 0xE026103B));
+}
+
 inline void* _NpFH = nullptr;
 
 template <class _Ot = void*>
